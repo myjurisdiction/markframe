@@ -1,12 +1,11 @@
-import type Database from 'better-sqlite3'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import type { ImageEditState } from '../../shared/imageEdits'
 import type { AssetService } from '../services/AssetService'
 import { renderMarkdown } from './markdown'
 import { margin, printCss } from './print'
-import { captureSnapshot } from './snapshot'
+import type { PdfSnapshot } from './snapshot'
 
 async function bundlePrintClient() {
   const bundle = await build({
@@ -19,27 +18,52 @@ async function bundlePrintClient() {
   return bundle.outputFiles[0].text
 }
 
+export class BrowserDisconnected extends Error {}
+
 export class PdfExportService {
   private client?: Promise<string>
 
-  constructor(
-    private db: Database.Database,
-    private assets: AssetService,
-  ) {}
+  private browser?: Promise<Browser>
 
-  async generate(id: string, expectedRevision: number) {
-    const snapshot = captureSnapshot(this.db, id, expectedRevision)
+  constructor(private assets: AssetService) {}
+
+  private async launch() {
+    try {
+      const browser = await chromium.launch({
+        headless: true,
+        timeout: 20000,
+        handleSIGINT: false,
+        handleSIGTERM: false,
+      })
+      browser.once('disconnected', () => {
+        this.browser = undefined
+      })
+      return browser
+    } catch (error) {
+      this.browser = undefined
+      throw error
+    }
+  }
+
+  async close() {
+    const browser = await this.browser
+    await browser?.close()
+  }
+
+  async generate(snapshot: PdfSnapshot, signal: AbortSignal) {
     const { body, images } = renderMarkdown(snapshot)
     const files = new Map<string, { path: string; mimeType: string }>()
     const origin = 'https://markframe.invalid'
     for (const image of images) {
+      signal.throwIfAborted()
       files.set(origin + '/assets/' + image.assetId, await this.assets.resolveStoredAsset(image.asset))
     }
     const script = await (this.client ??= bundlePrintClient())
-    const browser = await chromium.launch({ headless: true, timeout: 20000 })
-    const timer = setTimeout(() => void browser.close().catch(() => {}), 60000)
-    try {
-      const page = await browser.newPage({
+    signal.throwIfAborted()
+    const browser = await (this.browser ??= this.launch())
+    signal.throwIfAborted()
+    const context = await browser
+      .newContext({
         viewport: { width: 794, height: 1123 },
         deviceScaleFactor: 1,
         locale: 'en-US',
@@ -47,6 +71,21 @@ export class PdfExportService {
         serviceWorkers: 'block',
         reducedMotion: 'reduce',
       })
+      .catch((error) => {
+        if (!browser.isConnected()) throw new BrowserDisconnected()
+        throw error
+      })
+    // Closing a context while newPage() is in flight can leave that promise
+    // unresolved. Race the full page operation and always await context cleanup.
+    let interrupt!: (reason: Error) => void
+    const interrupted = new Promise<never>((_, reject) => {
+      interrupt = reject
+    })
+    const cancel = () => interrupt(signal.reason)
+    const disconnected = () => interrupt(new BrowserDisconnected())
+    const print = async () => {
+      const page = await context.newPage()
+      page.once('crash', disconnected)
       await page.emulateMedia({ media: 'print' })
       await page.route('**/*', (route) => {
         const url = route.request().url()
@@ -65,7 +104,7 @@ export class PdfExportService {
         page,
         images.map((image) => image.edit),
       )
-      const pdf = await page.pdf({
+      return await page.pdf({
         format: 'A4',
         printBackground: true,
         preferCSSPageSize: true,
@@ -73,10 +112,19 @@ export class PdfExportService {
         margin: { top: margin, bottom: margin, left: margin, right: margin },
         tagged: true,
       })
-      return { pdf, revision: snapshot.revision }
+    }
+    try {
+      signal.throwIfAborted()
+      signal.addEventListener('abort', cancel, { once: true })
+      browser.once('disconnected', disconnected)
+      return await Promise.race([print(), interrupted])
+    } catch (error) {
+      if (!browser.isConnected()) throw new BrowserDisconnected()
+      throw error
     } finally {
-      clearTimeout(timer)
-      await browser.close()
+      browser.off('disconnected', disconnected)
+      signal.removeEventListener('abort', cancel)
+      await context.close().catch(() => {})
     }
   }
 }

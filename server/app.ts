@@ -1,3 +1,8 @@
+import { ExportJobService } from './exports/ExportJobService'
+import { ExportQueue } from './exports/ExportQueue'
+import { exportConfig, type ExportConfig } from './exports/config'
+import type { Renderer } from './exports/ExportWorker'
+import { registerExportRoutes } from './routes/exports'
 import { PdfExportService } from './pdf/PdfExportService'
 import Fastify from 'fastify'
 import multipart from '@fastify/multipart'
@@ -7,7 +12,7 @@ import { AssetService } from './services/AssetService'
 import { ImageEditService } from './services/ImageEditService'
 import type Database from 'better-sqlite3'
 
-export async function createApp(database: Database.Database, storageDirectory: string, logger = true, maxUploadBytes = 15 * 1024 * 1024) {
+export async function createApp(database: Database.Database, storageDirectory: string, logger = true, maxUploadBytes = 15 * 1024 * 1024, options: { config?: ExportConfig; renderer?: Renderer } = {}) {
   const app = Fastify({ logger })
   app.register(multipart, { limits: { files: 1, fields: 0, parts: 1, fileSize: maxUploadBytes } })
   app.setErrorHandler((error, _request, reply) => {
@@ -23,9 +28,12 @@ export async function createApp(database: Database.Database, storageDirectory: s
     app,
     new DocumentService(database),
     assets,
-    new PdfExportService(database, assets),
     new ImageEditService(database),
     maxUploadBytes,
   )
+  const jobs = new ExportJobService(database,storageDirectory,options.config ?? exportConfig())
+  const queue = new ExportQueue(jobs,options.renderer ?? new PdfExportService(assets))
+  app.addHook('onClose', async () => queue.close())
+  registerExportRoutes(app,jobs,queue)
   return app
 }

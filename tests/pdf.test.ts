@@ -36,8 +36,16 @@ afterEach(async () => {
   rmSync(storage, { recursive: true, force: true })
 })
 
-function request(id: string, expectedRevision = 1) {
-  return app.inject({ method: 'POST', url: '/api/documents/' + id + '/pdf', payload: { expectedRevision } })
+async function request(id: string, expectedRevision = 1) {
+  const accepted = await app.inject({ method:'POST', url:'/api/documents/'+id+'/exports', payload:{expectedRevision} })
+  if (accepted.statusCode !== 202) return accepted
+  const url = '/api/exports/'+accepted.json().id
+  for (;;) {
+    const status = await app.inject({url})
+    if (status.json().status === 'completed') return app.inject({url:url+'/download'})
+    if (status.json().status === 'failed') return status
+    await new Promise(resolve=>setTimeout(resolve,30))
+  }
 }
 
 async function inspect(bytes: Buffer, checkImage?: (pixels: Uint8Array, width: number) => void) {
@@ -241,7 +249,7 @@ it('keeps headings with content across pages and fits a tall screenshot below it
   expect(pages.at(-1)?.text).toContain('callRow99()')
 }, 30000)
 
-it('closes Chromium after image decode failure without exposing storage paths', async () => {
+it('closes the context after image decode failure without exposing storage paths', async () => {
   const id = ids[0]
   const assets = new AssetService(db, storage)
   const original = createCanvas(20, 20).toBuffer('image/png')
@@ -250,9 +258,12 @@ it('closes Chromium after image decode failure without exposing storage paths', 
   const launch = vi.spyOn(chromium, 'launch')
   try {
     const response = await request(id, 2)
-    expect(response.statusCode).toBe(500)
+    expect(response.json().status).toBe('failed')
+    expect(response.json().attempts).toBe(1)
     expect(response.body).not.toContain(storage)
     const browser = await launch.mock.results[0].value
+    expect(browser.contexts()).toHaveLength(0)
+    await app.close()
     expect(browser.isConnected()).toBe(false)
   } finally {
     launch.mockRestore()

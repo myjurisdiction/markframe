@@ -39,4 +39,25 @@ CREATE TABLE IF NOT EXISTS screenshot_edits (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS screenshot_edits_by_document ON screenshot_edits(document_id);
+CREATE TABLE IF NOT EXISTS export_jobs (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  document_id TEXT NOT NULL REFERENCES documents(id),
+  document_revision INTEGER NOT NULL CHECK(document_revision > 0),
+  snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),
+  status TEXT NOT NULL CHECK(status IN ('pending','processing','completed','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL,
+  output_name TEXT,
+  error_code TEXT,
+  error_message TEXT,
+  CHECK((status = 'completed') = (output_name IS NOT NULL)),
+  CHECK((status IN ('completed','failed')) = (completed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS export_fifo ON export_jobs(status,sequence);
+CREATE INDEX IF NOT EXISTS document_exports ON export_jobs(document_id,sequence);
+CREATE INDEX IF NOT EXISTS export_expiry ON export_jobs(completed_at);
 `;

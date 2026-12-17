@@ -116,7 +116,7 @@ export default function App() {
           <p className="eyebrow">MARKFRAME · MARKDOWN EDITOR</p>
           <h1>Document workspace</h1>
         </div>
-        <span className="stage-badge">MVP · Milestone 4</span>
+        <span className="stage-badge">MVP · Milestone 5</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">

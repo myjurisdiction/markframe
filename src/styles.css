@@ -130,3 +130,12 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
   .screenshot-toolbar { align-items: flex-start; }
   .screenshot-modal-footer { align-items: flex-start; flex-direction: column; }
 }
+
+.export-history { flex: 0 0 auto; max-height: 155px; overflow: auto; padding: 7px 14px; background: #f8f8fc; border-bottom: 1px solid #e7e8ed; color: #555b66; font-size: 12px; }
+.export-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 4px 0; }
+.export-row > :first-child { margin-right: auto; }
+.export-history summary { cursor: pointer; padding: 3px 0; }
+.export-history a, .export-history button { font: inherit; font-weight: 600; color: #5547c2; }
+.export-history button { cursor: pointer; background: none; border: 0; padding: 0; }
+.export-history button:disabled { opacity: .6; cursor: default; }
+.export-error { color: #b42318; }

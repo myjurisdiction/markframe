@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-Markframe stores Markdown and screenshot edits in SQLite and keeps original assets on disk. The editor supports image uploads, paste, drag-and-drop, non-destructive screenshot editing and direct PDF downloads.
+Markframe stores Markdown and screenshot edits in SQLite and keeps original assets on disk. The editor supports image uploads, paste, drag-and-drop, non-destructive screenshot editing and background PDF exports.
 
 Markframe is a lightweight document creation tool that brings Markdown editing, screenshot annotation and PDF generation into a single workspace.
 
@@ -69,13 +69,36 @@ This allows screenshots to be reopened and edited without losing their previous 
 
 ### PDF downloads
 
-Select **Download PDF** once uploads and autosave finish. The editor stays usable while the request runs. A failed save keeps the draft local and prevents export. If another client changes the saved revision, the server rejects the request with HTTP 409. Preserve any unsaved work before reloading.
+Select **Export PDF** once uploads and autosave finish. The toolbar shows the latest status and a **Download PDF** link when ready. Expand **Earlier exports** for other jobs. The editor stays usable while the request runs. A failed save keeps the draft local and prevents export. If another client changes the saved revision, the server rejects the request with HTTP 409. Preserve any unsaved work before reloading.
 
-`POST /api/documents/:id/pdf` accepts `{ "expectedRevision": 1 }` with the current revision. Fastify reads Markdown, image occurrences, immutable asset references and independent screenshot edits in one short SQLite transaction. Subsequent changes do not affect the export. The transaction ends before printing.
+| Operation | Endpoint | Behavior |
+| --- | --- | --- |
+| Submit | `POST /api/documents/:id/exports` | Send `{ "expectedRevision": 1 }` using the saved revision. Returns HTTP 202 with a job ID and status. |
+| Status | `GET /api/exports/:id` | Includes revision, attempts, timestamps, pending position, errors and download availability. |
+| Recent | `GET /api/documents/:id/exports` | All active jobs and the ten newest terminal jobs for the document. |
+| Download | `GET /api/exports/:id/download` | Streams a completed PDF. Returns 409 for unfinished or failed jobs, 404 for unknown or expired jobs and 410 for missing output. |
 
-The server parses CommonMark and GFM with the same mdast ecosystem as Lexical. It drops raw HTML, allows HTTP(S), mail and fragment links, and resolves only saved occurrence IDs. Playwright intercepts resource requests in an isolated Chromium instance. The print page loads immutable assets and uses the existing screenshot renderer, bundled in memory by esbuild. Unedited images retain their source pixels. Edited PNG composites include cropped, blurred and annotated pixels and are capped at 16 megapixels and 16,384 pixels per side. Blur is a visual effect and cannot guarantee secure redaction.
+Fastify captures Markdown, image occurrences, immutable asset references and independent screenshot edits together with the pending job in one SQLite transaction. Subsequent changes do not affect the export. A worker claims the oldest pending row with a single conditional update and loads its stored snapshot. No transaction stays open during rendering. Only active workers hold snapshots in memory. The editor restores recent jobs when opening a document and polls that list while jobs are active, backing off from 800 ms to five seconds. Manual retries submit the current saved revision.
 
-The print client waits for fonts and decoded images, measures the A4 content area with 16 mm margins, fits images proportionally and groups headings with following blocks when they fit. Chromium handles remaining page breaks. Oversized code and tables can continue on another page. The server returns a PDF attachment from memory. Each request closes its browser on success or failure, with a 60 second rendering deadline after launch. There is no job queue or concurrency control. Rendered pages are compared on the same machine because fonts vary across platforms and PDF metadata may include timestamps.
+### Export configuration and recovery
+
+Run one backend per storage directory. Set these environment variables before starting the backend.
+
+| Variable | Default | Purpose |
+| --- | ---: | --- |
+| `MARKFRAME_EXPORT_CONCURRENCY` | 2 | Simultaneous workers, from 1 to 8. Two limits memory pressure from high-resolution screenshots. |
+| `MARKFRAME_EXPORT_CAPACITY` | 32 | Outstanding jobs including processing jobs. Extra requests receive HTTP 429. |
+| `MARKFRAME_EXPORT_TIMEOUT_MS` | 60000 | Per-attempt deadline. Cancellation closes the job context. Startup and cleanup may take additional time. |
+| `MARKFRAME_EXPORT_RETRIES` | 1 | Extra attempts for browser loss or interrupted work, from 0 to 3. Other failures are terminal. |
+| `MARKFRAME_EXPORT_RETENTION_DAYS` | 7 | Retain finished jobs, snapshots and files for this many days. Cleanup checks up to 100 expired jobs at startup and every minute. |
+
+Workers share one lazily launched Chromium browser. Each attempt owns a fresh context and page. The backend closes that context after rendering and replaces a disconnected browser on demand. Workers write private `.part` files under `storage/exports/` and atomically rename completed files before marking jobs complete. Shutdown stops new claims, drains active work and closes Chromium. On startup, pending jobs resume automatically. Interrupted jobs with a published file are marked complete. Otherwise partial files are removed and the attempt budget determines whether to retry or fail. Retention excludes active jobs. Size disk space for the expected number of exports during the retention period.
+
+### Print rendering
+
+The server parses CommonMark and GFM with the same mdast ecosystem as Lexical. It drops raw HTML, allows HTTP(S), mail and fragment links, and resolves only saved occurrence IDs. Playwright intercepts resource requests in an isolated browser context. The print page loads immutable assets and uses the existing screenshot renderer, bundled in memory by esbuild. Unedited images retain their source pixels. Edited PNG composites include cropped, blurred and annotated pixels and are capped at 16 megapixels and 16,384 pixels per side. Blur is a visual effect and cannot guarantee secure redaction.
+
+The print client waits for fonts and decoded images, measures the A4 content area with 16 mm margins, fits images proportionally and groups headings with following blocks when they fit. Chromium handles remaining page breaks. Oversized code and tables can continue on another page. Rendered pages are compared on the same machine because fonts vary across platforms and PDF metadata may include timestamps.
 
 ## 📁 Project Structure
 
@@ -120,7 +143,7 @@ The local database and copied images are stored under `storage/` by default. Set
 
 Run `npm test`, `npm run test:pdf-browser`, `npm run typecheck` and `npm run build`. The browser check starts temporary local servers and a separate database. PDF tests need the Chromium installation above. On Linux install the required system libraries with `npx playwright install --with-deps chromium --only-shell`.
 
-For manual review, export the three samples and inspect page boundaries, the bottom of the tall checkout capture and the 4K log text at 200% zoom. Copy a heading, paragraph, table cell and indented code into a plain-text editor. Check indentation in the target PDF reader. Save an annotated crop, reload, export and compare the preview with the PDF. Reset the crop and confirm the full image returns.
+For manual review, submit multiple exports, continue editing, wait for autosave and refresh to confirm status recovery. Restart the backend and download a completed PDF again. Then export the three samples and inspect page boundaries, the bottom of the tall checkout capture and the 4K log text at 200% zoom. Copy a heading, paragraph, table cell and indented code into a plain-text editor. Check indentation in the target PDF reader. Save an annotated crop, reload, export and compare the preview with the PDF. Reset the crop and confirm the full image returns.
 
 ## 🧪 Engineering Priorities
 
@@ -144,8 +167,8 @@ The project prioritizes:
 - [x] Image editing persistence.
 - [x] High-quality PDF export.
 - [x] Intelligent PDF pagination.
-- [ ] Asynchronous export processing.
-- [ ] Concurrent export handling.
+- [x] Asynchronous export processing.
+- [x] Concurrent export handling.
 - [ ] Automated testing and documentation.
 
 ## 💡 Design Philosophy

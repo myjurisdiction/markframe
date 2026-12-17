@@ -9,7 +9,7 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { DRAG_DROP_PASTE } from '@lexical/rich-text'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { insertImageFiles } from '../services/ImageIngestionService'
-import { DocumentApi } from '../services/DocumentApi'
+import { ExportHistory, usePdfExports } from './PdfExports'
 import { MarkdownService } from '../services/MarkdownService'
 
 type Props = {
@@ -25,8 +25,6 @@ type Props = {
 export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErrors, onUploadError, onUploadStart, children }: Props) {
   const [editor] = useLexicalComposerContext()
   const [uploadCount, setUploadCount] = useState(0)
-  const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const pendingSelection = useRef<BaseSelection | null>(null)
   const active = useRef(true)
@@ -37,19 +35,7 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
     return () => { active.current = false }
   }, [documentId])
 
-  const pending = isDirty || uploadCount > 0
-  async function downloadPdf() {
-    if (!documentId || !document.revision || exporting || pending) return
-    setExporting(true)
-    setExportError(null)
-    try {
-      await DocumentApi.downloadPdf(documentId, document.revision, document.title)
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'Unable to download PDF.')
-    } finally {
-      setExporting(false)
-    }
-  }
+  const pdf = usePdfExports(documentId, document.revision, isDirty || uploadCount > 0)
 
   const ingest = useCallback((files: File[], selection: BaseSelection | null) => {
     onUploadStart()
@@ -152,10 +138,10 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
             <button className="download-button" onClick={() => MarkdownService.downloadDocument(editor, document)} type="button">
               Download Markdown
             </button>
-            <button className="download-button" disabled={pending || exporting || !document.revision}
-              title={pending ? 'PDF available after uploads and saving finish' : 'Download saved revision'}
-              onClick={downloadPdf} type="button">
-              {exporting ? 'Preparing PDF…' : 'Download PDF'}
+            <button className="download-button" disabled={pdf.disabled}
+              title={pdf.disabled ? 'PDF available after uploads and saving finish' : 'Download saved revision'}
+              onClick={pdf.submit} type="button">
+              {pdf.submitting ? 'Submitting…' : 'Export PDF'}
             </button>
           </div>
           <input
@@ -169,7 +155,7 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
             type="file"
           />
         </div>
-        {exportError ? <p className="editor-error" role="alert">{exportError}</p> : null}
+        <ExportHistory {...pdf} />
         {children}
       </div>
       {uploadErrors.length > 0 ? (

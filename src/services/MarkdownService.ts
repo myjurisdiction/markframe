@@ -1,14 +1,73 @@
-import { $getRoot, type LexicalEditor } from 'lexical'
-import { $convertFromMarkdownString, $convertToMarkdownString } from '@lexical/mdast'
+import { $convertFromMarkdownString, $convertToMarkdownString, MdastExtension, type MdastExportRule, type MdastImportRule } from '@lexical/mdast'
+import { $getRoot, configExtension, type EditorState, type LexicalEditor } from 'lexical'
+import { $isListItemNode } from '@lexical/list'
 import type { FixtureDocument } from '../fixtures/fixtureTypes'
+import { FixtureImageNode, $isFixtureImageNode } from '../editor/FixtureImageNode'
+import { $createTaskCheckboxNode } from '../editor/TaskCheckboxNode'
+
+const importedImageIds = new WeakMap<FixtureDocument, Set<string>>()
+
+function createMarkdownExtension(document: FixtureDocument) {
+  let usedImageIds = importedImageIds.get(document)
+  if (!usedImageIds) {
+    usedImageIds = new Set<string>()
+    importedImageIds.set(document, usedImageIds)
+  }
+  const imageImportRule: MdastImportRule = {
+    type: 'image',
+    $import(node) {
+      const image = document.images.find((candidate) =>
+        candidate.markdownSrc === node.url && candidate.altText === (node.alt ?? '') && !usedImageIds.has(candidate.id))
+      if (!image) {
+        throw new Error(`Unresolved Markdown image reference "${node.url}" in ${document.key}`)
+      }
+      usedImageIds.add(image.id)
+      return new FixtureImageNode(image)
+    },
+  }
+  const taskItemImportRule: MdastImportRule = {
+    type: 'listItem',
+    $import(node, context) {
+      const imported = context.next()
+      if (node.checked == null) return imported
+      const item = imported.find($isListItemNode)
+      if (item) item.splice(0, 0, [$createTaskCheckboxNode()])
+      return imported
+    },
+  }
+  const taskCheckboxExportRule: MdastExportRule = {
+    type: 'task-checkbox',
+    $export: () => [],
+  }
+  const imageExportRule: MdastExportRule = {
+    type: 'fixture-image',
+    $export(node) {
+      if (!$isFixtureImageNode(node)) return null
+      const image = node.getImage()
+      return { type: 'image', url: image.markdownSrc, alt: image.altText, title: null }
+    },
+  }
+
+  return configExtension(MdastExtension, {
+    importRules: [imageImportRule, taskItemImportRule],
+    exportRules: [taskCheckboxExportRule, imageExportRule],
+  })
+}
+
+function getDownloadFilename(documentKey: string): string {
+  return documentKey.replaceAll('\\', '/').split('/').at(-1) || 'document.md'
+}
 
 export const MarkdownService = {
-  importDocument(editor: LexicalEditor, document: FixtureDocument): Promise<void> {
+  createExtension: createMarkdownExtension,
+
+  importDocument(editor: LexicalEditor, document: FixtureDocument, markdown = document.markdown): Promise<void> {
+    importedImageIds.get(document)?.clear()
     return new Promise((resolve, reject) => {
       try {
         editor.update(() => {
-          $convertFromMarkdownString(document.markdown)
-          if ($getRoot().getChildrenSize() === 0 && document.markdown.trim()) {
+          $convertFromMarkdownString(markdown)
+          if ($getRoot().getChildrenSize() === 0 && markdown.trim()) {
             throw new Error(`Markdown import produced no content for ${document.key}`)
           }
         }, { discrete: true, onUpdate: resolve })
@@ -18,7 +77,25 @@ export const MarkdownService = {
     })
   },
 
-  exportDocument(editor: LexicalEditor): string {
-    return editor.getEditorState().read(() => $convertToMarkdownString(), { editor })
+  serializeEditorState(editor: LexicalEditor, editorState: EditorState = editor.getEditorState()): string {
+    return editorState.read(() => $convertToMarkdownString(), { editor })
   },
+
+  exportDocument(editor: LexicalEditor): string {
+    return this.serializeEditorState(editor)
+  },
+
+  downloadDocument(editor: LexicalEditor, document: FixtureDocument): string {
+    const markdown = this.exportDocument(editor)
+    const filename = getDownloadFilename(document.key)
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+    const link = window.document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return filename
+  },
+
+  getDownloadFilename,
 }

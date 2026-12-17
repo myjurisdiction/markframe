@@ -12,6 +12,7 @@ import {
 import { $getTaskListItemChecked, $isListItemNode, $setTaskListItemChecked } from '@lexical/list'
 
 type SerializedTaskCheckboxNode = SerializedLexicalNode & { type: 'task-checkbox'; version: 1 }
+type SerializedTaskCheckboxImport = Omit<SerializedLexicalNode, 'version'> & { version?: number }
 
 function readParentChecked(editor: LexicalEditor, nodeKey: NodeKey): boolean {
   return editor.getEditorState().read(() => {
@@ -58,7 +59,7 @@ function TaskCheckboxControl({ editor, nodeKey }: { editor: LexicalEditor; nodeK
 export class TaskCheckboxNode extends DecoratorNode<ReactNode> {
   static getType(): string { return 'task-checkbox' }
   static clone(node: TaskCheckboxNode): TaskCheckboxNode { return new TaskCheckboxNode(node.__key) }
-  static importJSON(_serialized: SerializedTaskCheckboxNode): TaskCheckboxNode { return $createTaskCheckboxNode() }
+  static importJSON(_serialized: SerializedTaskCheckboxImport): TaskCheckboxNode { return $createTaskCheckboxNode() }
 
   exportJSON(): SerializedTaskCheckboxNode {
     return { ...super.exportJSON(), type: 'task-checkbox', version: 1 }

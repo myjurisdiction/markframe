@@ -3,19 +3,20 @@ import { $applyNodeReplacement, DecoratorNode, type DOMExportOutput, type Editor
 import type { FixtureImage } from '../fixtures/fixtureTypes'
 
 export type SerializedFixtureImageNode = SerializedLexicalNode & FixtureImage & { type: 'fixture-image'; version: 1 }
+type SerializedFixtureImageImport = Omit<SerializedLexicalNode, 'version'> & Partial<FixtureImage> & { version?: number }
 
 export class FixtureImageNode extends DecoratorNode<ReactNode> {
   __image: FixtureImage
 
   static getType(): string { return 'fixture-image' }
   static clone(node: FixtureImageNode): FixtureImageNode { return new FixtureImageNode(node.__image, node.__key) }
-  static importJSON(serialized: SerializedFixtureImageNode): FixtureImageNode {
+  static importJSON(serialized: SerializedFixtureImageImport): FixtureImageNode {
     return $createFixtureImageNode({
-      id: serialized.id,
-      assetId: serialized.assetId,
-      markdownSrc: serialized.markdownSrc,
-      displayUrl: serialized.displayUrl,
-      altText: serialized.altText,
+      id: serialized.id ?? '',
+      assetId: serialized.assetId ?? '',
+      markdownSrc: serialized.markdownSrc ?? '',
+      displayUrl: serialized.displayUrl ?? '',
+      altText: serialized.altText ?? '',
     })
   }
 

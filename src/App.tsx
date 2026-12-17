@@ -1,10 +1,16 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { fixtureDocuments } from './fixtures/discoverFixtures'
 import { MarkdownEditor } from './editor/MarkdownEditor'
+import { DocumentDraftService, type DocumentDrafts } from './services/DocumentDraftService'
 
 export default function App() {
   const [selectedKey, setSelectedKey] = useState(fixtureDocuments[0]?.key ?? '')
+  const [drafts, setDrafts] = useState<DocumentDrafts>({})
   const selectedDocument = fixtureDocuments.find(({ key }) => key === selectedKey)
+  const updateDraft = useCallback((documentKey: string, markdown: string) => {
+    const document = fixtureDocuments.find(({ key }) => key === documentKey)
+    if (document) setDrafts((current) => DocumentDraftService.update(current, document, markdown))
+  }, [])
 
   return (
     <main className="app-shell">
@@ -14,7 +20,7 @@ export default function App() {
           <p className="eyebrow">MARKFRAME · EDITOR POC</p>
           <h1>Fixture workspace</h1>
         </div>
-        <span className="stage-badge">Milestone 2</span>
+        <span className="stage-badge">Milestone 3</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">
@@ -42,7 +48,10 @@ export default function App() {
                   <span className="document-icon" aria-hidden="true">MD</span>
                   <span className="document-option-copy">
                     <span className="document-title">{document.title}</span>
-                    <span className="document-meta">{document.images.length} images</span>
+                  <span className="document-meta">
+                    {DocumentDraftService.isDirty(document, drafts) ? 'Unsaved changes · ' : ''}
+                    {document.images.length} images
+                  </span>
                   </span>
                   <span className="chevron" aria-hidden="true">›</span>
                 </button>
@@ -59,13 +68,21 @@ export default function App() {
                   <span className="resolved-badge">Assets resolved</span>
                 </div>
                 <p className="file-key">{selectedDocument.key}</p>
-                <MarkdownEditor key={selectedDocument.key} document={selectedDocument} />
+                <MarkdownEditor
+                  key={selectedDocument.key}
+                  document={selectedDocument}
+                  markdown={DocumentDraftService.getMarkdown(selectedDocument, drafts)}
+                  isDirty={DocumentDraftService.isDirty(selectedDocument, drafts)}
+                  onMarkdownChange={(markdown) => updateDraft(selectedDocument.key, markdown)}
+                />
               </section>
             )}
           </div>
         )}
       </section>
-      <footer className="workspace-footer">Original fixture files are read-only.</footer>
+      <footer className="workspace-footer">
+        Original fixtures are read-only. Unsaved edits are kept per document for this session; downloading creates a separate Markdown file.
+      </footer>
     </main>
   )
 }

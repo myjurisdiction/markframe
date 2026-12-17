@@ -48,7 +48,11 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
 .asset-check { margin-left: auto; color: #25824c; font-size: 13px; font-weight: 700; }
 .empty-state { padding: 44px; color: #777e8c; text-align: center; }
 .editor-frame { overflow: hidden; margin-top: 18px; border: 1px solid #e7e8ed; border-radius: 10px; background: #fff; }
-.editor-toolbar { display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #eceef2; color: #777e8c; font-size: 11px; }
+.editor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #eceef2; color: #777e8c; font-size: 11px; }
+.editor-status { display: flex; flex-wrap: wrap; gap: 12px; }
+.download-button { padding: 7px 10px; border: 0; border-radius: 7px; background: #6758df; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+.download-button:hover { background: #5849d1; }
+.editor-error { margin: 12px 14px; color: #b42318; font-size: 12px; }
 .editor-content { min-height: 500px; padding: 22px 28px; outline: none; line-height: 1.65; }
 .editor-content:focus { box-shadow: inset 0 0 0 2px #6758df22; }
 .editor-content h1, .editor-content h2, .editor-content h3 { margin: 1.2em 0 .55em; }
@@ -59,7 +63,7 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
 .editor-content pre { overflow-x: auto; padding: 14px; border-radius: 8px; background: #20242c; color: #f2f3f6; }
 .editor-content code { padding: 1px 4px; border-radius: 4px; background: #f0eff5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
 .editor-content pre code { padding: 0; background: transparent; }
-.editor-image { display: block; max-width: min(100%, 720px); max-height: 560px; margin: 14px 0; object-fit: contain; }
+.editor-image { display: block; width: auto; height: auto; max-width: min(100%, 720px); max-height: 560px; margin: 14px 0; object-fit: contain; }
 .editor-content ul[role="list"] { list-style: none; }
 .editor-content input[type="checkbox"] { width: 14px; height: 14px; margin: 0 8px 0 0; accent-color: #6758df; cursor: pointer; vertical-align: middle; }
 .editor-content li[role="checkbox"] { list-style: none; }

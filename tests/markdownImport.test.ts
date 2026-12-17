@@ -4,6 +4,7 @@ import { buildEditorFromExtensions } from '@lexical/extension'
 import { $getRoot, $isElementNode, $isTextNode, type LexicalNode } from 'lexical'
 import { CodeNode } from '@lexical/code'
 import { ListItemNode, ListNode } from '@lexical/list'
+import { LinkNode } from '@lexical/link'
 import { TableCellNode, TableNode } from '@lexical/table'
 import { HeadingNode, QuoteNode } from '@lexical/rich-text'
 import { fixtureDocuments } from '../src/fixtures/discoverFixtures'
@@ -25,11 +26,14 @@ async function importFixture(document: (typeof fixtureDocuments)[number]) {
     return {
       nodes: nodes.map((node) => ({
         type: node.getType(),
+        text: node.getTextContent(),
+        headingTag: node instanceof HeadingNode ? node.getTag() : undefined,
         heading: node instanceof HeadingNode,
         quote: node instanceof QuoteNode,
         table: node instanceof TableNode,
         tableCell: node instanceof TableCellNode,
         link: node.getType() === 'link',
+        linkUrl: node instanceof LinkNode ? node.getURL() : undefined,
         listItem: node instanceof ListItemNode,
         listType: node instanceof ListNode ? node.getListType() : undefined,
         checked: node instanceof ListItemNode ? node.getChecked() : undefined,
@@ -41,10 +45,12 @@ async function importFixture(document: (typeof fixtureDocuments)[number]) {
         taskCheckbox: $isTaskCheckboxNode(node),
         checkboxMarkup: $isTaskCheckboxNode(node) ? renderToStaticMarkup(node.decorate(editor)) : undefined,
         image: $isFixtureImageNode(node) ? node.getImage() : undefined,
+        imageMarkup: $isFixtureImageNode(node) ? renderToStaticMarkup(node.decorate()) : undefined,
         imageParentType: $isFixtureImageNode(node) ? node.getParent()?.getType() : undefined,
       })),
       cellInlineCode: nodes.filter((node) => node instanceof TableCellNode).some((cell) =>
         descendants(cell).some((child) => $isTextNode(child) && child.hasFormat('code'))),
+      rootText: $getRoot().getTextContent(),
     }
   })
   return { editor, ...snapshot }
@@ -73,6 +79,11 @@ describe('Lexical fixture import', () => {
     expect(nodes.some((node) => node.inlineCode)).toBe(true)
     expect(images.map(({ id }) => id)).toEqual(document.images.map(({ id }) => id))
     expect(images.map(({ markdownSrc }) => markdownSrc)).toEqual(document.images.map(({ markdownSrc }) => markdownSrc))
+    expect(images.map(({ altText }) => altText)).toEqual(document.images.map(({ altText }) => altText))
+    const imageMarkups = nodes.filter((node) => node.imageMarkup).map((node) =>
+      (node.imageMarkup ?? '').replace(/<link[^>]*\/>/g, ''))
+    expect(imageMarkups).toEqual(document.images.map((image) =>
+      `<img class="editor-image" src="${image.displayUrl}" alt="${image.altText}" data-markdown-src="${image.markdownSrc}"/>`))
     expect(nodes.filter((node) => node.image).map((node) => node.imageParentType)).toEqual(
       document.images.map(() => 'paragraph'),
     )
@@ -91,6 +102,89 @@ describe('Lexical fixture import', () => {
     const tableCells = nodes.filter((node) => node.tableCell)
     expect(tableCells.length).toBeGreaterThan(0)
     expect(cellInlineCode).toBe(true)
+  })
+
+  it.each(fixtureDocuments)('round-trips all supported structures and images in $key', async (document) => {
+    const imported = await importFixture(document)
+    const markdown = MarkdownService.exportDocument(imported.editor)
+    const imageReferences = [...markdown.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
+    expect(imageReferences.map((match) => [match[2], match[1]])).toEqual(
+      document.images.map(({ markdownSrc, altText }) => [markdownSrc, altText]),
+    )
+
+    const reimported = await importFixture({ ...document, markdown })
+    const summarize = (nodes: typeof imported.nodes, rootText: string) => ({
+      headings: nodes.filter((node) => node.heading).length,
+      headingTags: nodes.map((node) => node.headingTag).filter((tag) => tag !== undefined),
+      quotes: nodes.filter((node) => node.quote).length,
+      tables: nodes.filter((node) => node.table).length,
+      tableCells: nodes.filter((node) => node.tableCell).length,
+      links: nodes.filter((node) => node.link).length,
+      linkUrls: nodes.map((node) => node.linkUrl).filter((url) => url !== undefined),
+      inlineCode: nodes.filter((node) => node.inlineCode).length,
+      listTypes: nodes.map((node) => node.listType).filter((type) => type !== undefined),
+      nestedListItems: nodes.filter((node) => node.listItem && node.indent > 0).length,
+      codeLanguages: nodes.map((node) => node.codeLanguage).filter((language) => language !== undefined),
+      taskStates: nodes.filter((node) => node.listItem && node.checked !== undefined).map((node) => node.checked),
+      imagePaths: nodes.flatMap((node) => node.image ? [node.image.markdownSrc] : []),
+      rootText,
+    })
+    expect(summarize(reimported.nodes, reimported.rootText)).toEqual(summarize(imported.nodes, imported.rootText))
+  })
+
+  it('resolves image identity by original reference after image positions change', async () => {
+    const document = fixtureDocuments[0]
+    const [firstLine, secondLine] = document.markdown.match(/^!\[[^\n]+$/gm) ?? []
+    expect(firstLine).toBeDefined()
+    expect(secondLine).toBeDefined()
+    const swappedMarkdown = document.markdown
+      .replace(firstLine!, '__IMAGE_LINE_TEMP__')
+      .replace(secondLine!, firstLine!)
+      .replace('__IMAGE_LINE_TEMP__', secondLine!)
+    const { nodes } = await importFixture({ ...document, markdown: swappedMarkdown })
+    expect(nodes.flatMap((node) => node.image ? [node.image.id] : []))
+      .toEqual([document.images[1].id, document.images[0].id, document.images[2].id])
+  })
+
+  it('can re-import serialized Markdown into the same editor instance', async () => {
+    const document = fixtureDocuments[0]
+    const { editor } = await importFixture(document)
+    const serialized = MarkdownService.exportDocument(editor)
+    await MarkdownService.importDocument(editor, document, serialized)
+    expect(MarkdownService.exportDocument(editor)).toBe(serialized)
+  })
+
+  it('exports edits to a heading, table cell and fenced code block and re-imports them', async () => {
+    const document = fixtureDocuments[0]
+    const { editor } = await importFixture(document)
+    editor.update(() => {
+      const nodes = descendants($getRoot())
+      const heading = nodes.find((node) => node instanceof HeadingNode)
+      const headingText = heading && descendants(heading).find($isTextNode)
+      expect(headingText).toBeDefined()
+      headingText?.setTextContent('Edited onboarding heading')
+
+      const cell = nodes.find((node) => node instanceof TableCellNode &&
+        descendants(node).some((child) => $isTextNode(child)))
+      const cellText = cell && descendants(cell).find($isTextNode)
+      expect(cellText).toBeDefined()
+      cellText?.setTextContent('Edited permissions cell')
+
+      const code = nodes.find((node) => node instanceof CodeNode)
+      const codeText = code && descendants(code).find($isTextNode)
+      expect(codeText).toBeDefined()
+      codeText?.setTextContent('edited XML payload')
+    }, { discrete: true })
+
+    const markdown = MarkdownService.exportDocument(editor)
+    expect(markdown).toContain('# Edited onboarding heading')
+    expect(markdown).toContain('Edited permissions cell')
+    expect(markdown).toContain('```xml\nedited XML payload')
+
+    const reimported = await importFixture({ ...document, markdown })
+    expect(reimported.nodes.some((node) => node.heading && node.text.includes('Edited onboarding heading'))).toBe(true)
+    expect(reimported.nodes.some((node) => node.text.includes('Edited permissions cell'))).toBe(true)
+    expect(reimported.nodes.some((node) => node.codeLanguage === 'xml' && node.text.includes('edited XML payload'))).toBe(true)
   })
 
   it('imports the checkout sign-off as individually checked GFM task items', async () => {

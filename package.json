@@ -10,6 +10,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@lexical/code": "0.54.0",
+    "@lexical/extension": "0.54.0",
+    "@lexical/history": "0.54.0",
+    "@lexical/link": "0.54.0",
+    "@lexical/list": "0.54.0",
+    "@lexical/mdast": "0.54.0",
+    "@lexical/react": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "@lexical/table": "0.54.0",
+    "lexical": "0.54.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

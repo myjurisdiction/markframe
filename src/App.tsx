@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { fixtureDocuments } from './fixtures/discoverFixtures'
+import { MarkdownEditor } from './editor/MarkdownEditor'
 
 export default function App() {
   const [selectedKey, setSelectedKey] = useState(fixtureDocuments[0]?.key ?? '')
@@ -13,7 +14,7 @@ export default function App() {
           <p className="eyebrow">MARKFRAME · EDITOR POC</p>
           <h1>Fixture workspace</h1>
         </div>
-        <span className="stage-badge">Milestone 1</span>
+        <span className="stage-badge">Milestone 2</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">
@@ -49,7 +50,7 @@ export default function App() {
             </nav>
 
             {selectedDocument && (
-              <section className="detail-panel" aria-label="Selected document assets">
+              <section className="detail-panel" aria-label="Selected Markdown document">
                 <div className="detail-heading">
                   <div>
                     <p className="eyebrow">SELECTED FIXTURE</p>
@@ -58,17 +59,7 @@ export default function App() {
                   <span className="resolved-badge">Assets resolved</span>
                 </div>
                 <p className="file-key">{selectedDocument.key}</p>
-                <div className="image-grid">
-                  {selectedDocument.images.map((image) => (
-                    <figure className="image-card" key={image.id}>
-                      <img alt={image.altText} src={image.displayUrl} />
-                      <figcaption>
-                        <span>{image.markdownSrc}</span>
-                        <span className="asset-check" aria-label="Resolved">✓</span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
+                <MarkdownEditor key={selectedDocument.key} document={selectedDocument} />
               </section>
             )}
           </div>

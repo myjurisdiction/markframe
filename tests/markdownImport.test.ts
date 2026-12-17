@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { buildEditorFromExtensions } from '@lexical/extension'
 import { $getRoot, $isElementNode, $isTextNode, type LexicalNode } from 'lexical'
 import { CodeNode } from '@lexical/code'
@@ -8,6 +9,7 @@ import { HeadingNode, QuoteNode } from '@lexical/rich-text'
 import { fixtureDocuments } from '../src/fixtures/discoverFixtures'
 import { createEditorExtension } from '../src/editor/editorExtensions'
 import { $isFixtureImageNode } from '../src/editor/FixtureImageNode'
+import { $isTaskCheckboxNode, setTaskCheckboxChecked } from '../src/editor/TaskCheckboxNode'
 import { MarkdownService } from '../src/services/MarkdownService'
 
 function descendants(node: LexicalNode): LexicalNode[] {
@@ -18,7 +20,7 @@ function descendants(node: LexicalNode): LexicalNode[] {
 async function importFixture(document: (typeof fixtureDocuments)[number]) {
   const editor = buildEditorFromExtensions(createEditorExtension(document))
   await MarkdownService.importDocument(editor, document)
-  return editor.getEditorState().read(() => {
+  const snapshot = editor.getEditorState().read(() => {
     const nodes = descendants($getRoot())
     return {
       nodes: nodes.map((node) => ({
@@ -36,6 +38,8 @@ async function importFixture(document: (typeof fixtureDocuments)[number]) {
         bold: $isTextNode(node) && node.hasFormat('bold'),
         italic: $isTextNode(node) && node.hasFormat('italic'),
         inlineCode: $isTextNode(node) && node.hasFormat('code'),
+        taskCheckbox: $isTaskCheckboxNode(node),
+        checkboxMarkup: $isTaskCheckboxNode(node) ? renderToStaticMarkup(node.decorate(editor)) : undefined,
         image: $isFixtureImageNode(node) ? node.getImage() : undefined,
         imageParentType: $isFixtureImageNode(node) ? node.getParent()?.getType() : undefined,
       })),
@@ -43,6 +47,7 @@ async function importFixture(document: (typeof fixtureDocuments)[number]) {
         descendants(cell).some((child) => $isTextNode(child) && child.hasFormat('code'))),
     }
   })
+  return { editor, ...snapshot }
 }
 
 describe('Lexical fixture import', () => {
@@ -88,12 +93,52 @@ describe('Lexical fixture import', () => {
     expect(cellInlineCode).toBe(true)
   })
 
-  it('imports checked and unchecked GFM tasks', async () => {
-    const source = '- [ ] todo\n- [x] done'
-    const document = { ...fixtureDocuments[0], markdown: source, images: [] }
-    const { nodes } = await importFixture(document)
+  it('imports the checkout sign-off as individually checked GFM task items', async () => {
+    const { nodes } = await importFixture(fixtureDocuments[2])
     const taskItems = nodes.filter((node) => node.listItem && node.checked !== undefined)
-    expect(taskItems.map((item) => item.checked)).toEqual([false, true])
+    expect(taskItems.map((item) => item.checked)).toEqual([true, false, false])
+    expect(taskItems.map((item) => item.type)).toEqual(['listitem', 'listitem', 'listitem'])
+    expect(nodes.filter((node) => node.taskCheckbox)).toHaveLength(3)
+    expect(nodes.filter((node) => node.checkboxMarkup).map((node) => / checked(?:="")?/.test(node.checkboxMarkup ?? '')))
+      .toEqual([true, false, false])
+  })
+
+  it('toggles only the selected task and round-trips its Markdown state', async () => {
+    const taskDocument = fixtureDocuments[2]
+    const { editor, nodes } = await importFixture(taskDocument)
+    const taskCheckbox = editor.getEditorState().read(() => {
+      const item = descendants($getRoot()).find((node) =>
+        node instanceof ListItemNode && node.getTextContent().startsWith('Apply blur over'))
+      expect(item).toBeInstanceOf(ListItemNode)
+      const checkbox = (item as ListItemNode).getFirstChild()
+      expect($isTaskCheckboxNode(checkbox)).toBe(true)
+      return checkbox!.getKey()
+    }, { editor })
+    expect(nodes.filter((node) => node.listItem && node.checked !== undefined).map((node) => node.checked))
+      .toEqual([true, false, false])
+    setTaskCheckboxChecked(editor, taskCheckbox, true)
+
+    const markdown = MarkdownService.exportDocument(editor)
+    expect(markdown).toContain('- [x] Verify all test credentials shown in screenshots belong strictly to sandbox accounts.')
+    expect(markdown).toContain('- [x] Apply blur over IBAN, Tax ID/PAN, and ERP Webhook Key in Screenshot #3.')
+    expect(markdown).toContain('- [ ] Export final PDF and verify blurred areas remain obscured, selectable text copies cleanly, and no screenshot splits across pages.')
+    expect([...markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((match) => match[1]))
+      .toEqual(taskDocument.images.map((image) => image.markdownSrc))
+
+    const reimported = await importFixture({ ...taskDocument, markdown })
+    const states = reimported.nodes.filter((node) => node.listItem && node.checked !== undefined)
+      .map((node) => node.checked)
+    expect(states).toEqual([true, true, false])
+  })
+
+  it('keeps ordinary fixture bullet lists unchecked and unordered', async () => {
+    for (const document of fixtureDocuments.slice(0, 2)) {
+      const { nodes } = await importFixture(document)
+      expect(nodes.some((node) => node.listType === 'bullet')).toBe(true)
+      expect(nodes.some((node) => node.listType === 'check')).toBe(false)
+      expect(nodes.some((node) => node.listItem && node.checked !== undefined)).toBe(false)
+      expect(nodes.some((node) => node.taskCheckbox)).toBe(false)
+    }
   })
 
   it('retains list indentation for nested Markdown lists', async () => {

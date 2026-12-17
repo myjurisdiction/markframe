@@ -1,5 +1,5 @@
 import { $getRoot, type LexicalEditor } from 'lexical'
-import { $convertFromMarkdownString } from '@lexical/mdast'
+import { $convertFromMarkdownString, $convertToMarkdownString } from '@lexical/mdast'
 import type { FixtureDocument } from '../fixtures/fixtureTypes'
 
 export const MarkdownService = {
@@ -16,5 +16,9 @@ export const MarkdownService = {
         reject(error)
       }
     })
+  },
+
+  exportDocument(editor: LexicalEditor): string {
+    return editor.getEditorState().read(() => $convertToMarkdownString(), { editor })
   },
 }

@@ -61,7 +61,8 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
 .editor-content pre code { padding: 0; background: transparent; }
 .editor-image { display: block; max-width: min(100%, 720px); max-height: 560px; margin: 14px 0; object-fit: contain; }
 .editor-content ul[role="list"] { list-style: none; }
-.editor-content input[type="checkbox"] { margin-right: 8px; }
+.editor-content input[type="checkbox"] { width: 14px; height: 14px; margin: 0 8px 0 0; accent-color: #6758df; cursor: pointer; vertical-align: middle; }
+.editor-content li[role="checkbox"] { list-style: none; }
 .workspace-footer { padding: 13px 2px; color: #8a909c; font-size: 11px; }
 
 @media (max-width: 760px) {

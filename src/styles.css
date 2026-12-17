@@ -52,14 +52,15 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
 .editor-frame { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; margin-top: 14px; border: 1px solid #e7e8ed; border-radius: 10px; background: #fff; }
 .editor-toolbar { position: sticky; z-index: 2; top: 0; display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #eceef2; background: #fff; color: #777e8c; font-size: 11px; }
 .editor-status { display: flex; flex-wrap: wrap; gap: 12px; }
-.editor-actions { display: flex; align-items: center; gap: 8px; }
+.editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .insert-image-button { padding: 7px 10px; border: 1px solid #dedbf7; border-radius: 7px; background: #f8f7ff; color: #5849c3; font-size: 11px; font-weight: 700; cursor: pointer; }
 .insert-image-button:hover { background: #efedff; }
 .visually-hidden-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .upload-errors { margin-top: 8px; padding: 8px 12px; border: 1px solid #f4d1cc; border-radius: 8px; background: #fff7f5; color: #a42d20; font-size: 11px; }
 .upload-errors p { margin: 3px 0; }
 .download-button { padding: 7px 10px; border: 0; border-radius: 7px; background: #6758df; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
-.download-button:hover { background: #5849d1; }
+.download-button:disabled { opacity: .6; cursor: default; }
+.download-button:hover:not(:disabled) { background: #5849d1; }
 .editor-error { margin: 12px 14px; color: #b42318; font-size: 12px; }
 .editor-content { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; padding: 22px 28px; outline: none; line-height: 1.65; }
 .editor-content:focus { box-shadow: inset 0 0 0 2px #6758df22; }

@@ -44,6 +44,23 @@ export const DocumentApi = {
     }).then((document) => ({ ...document, preserveImageIdentity: true }))
   },
 
+  async downloadPdf(id: string, revision: number, title: string): Promise<void> {
+    const response = await fetch(`/api/documents/${encodeURIComponent(id)}/pdf`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedRevision: revision }),
+    })
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null)
+      throw new Error((response.status < 500 && payload?.error?.message) || 'PDF export failed. Please try again.')
+    }
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = (title.replace(/[^\p{L}\p{N}_.-]+/gu, ' ').trim() || 'Markframe') + '.pdf'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+  },
+
   async uploadImage(documentId: string, file: File): Promise<UploadedImage> {
     const form = new FormData()
     form.append('image', file, file.name)

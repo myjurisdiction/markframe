@@ -119,6 +119,10 @@ export class AssetService {
   async getAssetPath(id: string): Promise<{ path: string; mimeType: string }> {
     const asset = this.getAsset(id)
     if (!asset) throw new ApiError(404, 'asset_not_found', 'Image asset was not found.')
+    return this.resolveStoredAsset(asset)
+  }
+
+  async resolveStoredAsset(asset: StoredAsset) {
     try {
       const root = await realpath(resolve(this.storageDirectory, 'assets'))
       const path = await realpath(resolve(root, asset.storage_name))

@@ -2,9 +2,7 @@
 
 ## Current implementation
 
-The current branch contains the Lexical Markdown editor and MVP Milestone 1 document persistence foundation. Documents are stored as Markdown in SQLite; original sample images are copied into local storage and served by the Fastify API. Screenshot annotation, image insertion and PDF export remain future milestones.
-
-**A Markdown-first document editor with non-destructive screenshot editing and asynchronous PDF exports.**
+Markframe stores Markdown and screenshot edits in SQLite and keeps original assets on disk. The editor supports image uploads, paste, drag-and-drop, non-destructive screenshot editing and direct PDF downloads.
 
 Markframe is a lightweight document creation tool that brings Markdown editing, screenshot annotation and PDF generation into a single workspace.
 
@@ -46,7 +44,6 @@ Write documents using a rich Markdown editing experience, insert screenshots dir
 - Intelligent page-break handling.
 - Preserve image sharpness, including high-resolution screenshots.
 - Asynchronous PDF generation without interrupting document editing.
-- Concurrent export processing.
 
 ## 🏗️ Architecture
 
@@ -61,7 +58,6 @@ Markframe follows a modular frontend/backend architecture.
 | Database              | SQLite                  |
 | File storage          | Local filesystem        |
 | PDF generation        | Playwright              |
-| Background processing | Bounded job queue       |
 
 ### Non-destructive Image Editing
 
@@ -71,13 +67,15 @@ Annotations, blur regions and crop configurations are stored as structured data 
 
 This allows screenshots to be reopened and edited without losing their previous modifications.
 
-### Asynchronous PDF Generation
+### PDF downloads
 
-PDF exports are handled independently from the document editing experience.
+Select **Download PDF** once uploads and autosave finish. The editor stays usable while the request runs. A failed save keeps the draft local and prevents export. If another client changes the saved revision, the server rejects the request with HTTP 409. Preserve any unsaved work before reloading.
 
-When an export is requested, the application captures a document snapshot and creates an export job. Background workers process queued jobs and make the generated PDF available once processing completes.
+`POST /api/documents/:id/pdf` accepts `{ "expectedRevision": 1 }` with the current revision. Fastify reads Markdown, image occurrences, immutable asset references and independent screenshot edits in one short SQLite transaction. Subsequent changes do not affect the export. The transaction ends before printing.
 
-Bounded concurrency helps prevent simultaneous export requests from exhausting application resources.
+The server parses CommonMark and GFM with the same mdast ecosystem as Lexical. It drops raw HTML, allows HTTP(S), mail and fragment links, and resolves only saved occurrence IDs. Playwright intercepts resource requests in an isolated Chromium instance. The print page loads immutable assets and uses the existing screenshot renderer, bundled in memory by esbuild. Unedited images retain their source pixels. Edited PNG composites include cropped, blurred and annotated pixels and are capped at 16 megapixels and 16,384 pixels per side. Blur is a visual effect and cannot guarantee secure redaction.
+
+The print client waits for fonts and decoded images, measures the A4 content area with 16 mm margins, fits images proportionally and groups headings with following blocks when they fit. Chromium handles remaining page breaks. Oversized code and tables can continue on another page. The server returns a PDF attachment from memory. Each request closes its browser on success or failure, with a 60 second rendering deadline after launch. There is no job queue or concurrency control. Rendered pages are compared on the same machine because fonts vary across platforms and PDF metadata may include timestamps.
 
 ## 📁 Project Structure
 
@@ -95,7 +93,7 @@ markframe/
 
 ### Prerequisites
 
-- Node.js (LTS)
+- Node.js 24 LTS (recommended)
 - npm
 
 ### Installation
@@ -103,7 +101,8 @@ markframe/
 ```bash
 git clone <repository-url>
 cd markframe
-npm install
+npm ci
+npx playwright install chromium --only-shell
 ```
 
 ### Start the application
@@ -116,6 +115,12 @@ The application will start the frontend and backend development servers.
 
 Refer to the application logs for their local URLs.
 The local database and copied images are stored under `storage/` by default. Set `MARKFRAME_STORAGE_DIR` to use another directory.
+
+### Verify PDF export
+
+Run `npm test`, `npm run test:pdf-browser`, `npm run typecheck` and `npm run build`. The browser check starts temporary local servers and a separate database. PDF tests need the Chromium installation above. On Linux install the required system libraries with `npx playwright install --with-deps chromium --only-shell`.
+
+For manual review, export the three samples and inspect page boundaries, the bottom of the tall checkout capture and the 4K log text at 200% zoom. Copy a heading, paragraph, table cell and indented code into a plain-text editor. Check indentation in the target PDF reader. Save an annotated crop, reload, export and compare the preview with the PDF. Reset the crop and confirm the full image returns.
 
 ## 🧪 Engineering Priorities
 
@@ -133,12 +138,12 @@ The project prioritizes:
 
 - [x] Single-surface Markdown editor.
 - [x] Markdown document persistence.
-- [ ] Image upload, drag-and-drop and clipboard support.
-- [ ] Non-destructive screenshot annotations.
-- [ ] Crop, blur and undo/redo.
-- [ ] Image editing persistence.
-- [ ] High-quality PDF export.
-- [ ] Intelligent PDF pagination.
+- [x] Image upload, drag-and-drop and clipboard support.
+- [x] Non-destructive screenshot annotations.
+- [x] Crop, blur and undo/redo.
+- [x] Image editing persistence.
+- [x] High-quality PDF export.
+- [x] Intelligent PDF pagination.
 - [ ] Asynchronous export processing.
 - [ ] Concurrent export handling.
 - [ ] Automated testing and documentation.

@@ -84,6 +84,12 @@ function renderBlurRegion(
     if (!blurredContext) return
     blurredContext.filter = `blur(${Math.max(1, blur.intensity * scale)}px)`
     blurredContext.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, outputWidth, outputHeight)
+    // At print resolution each cached layer can cost tens of MB. Keep only
+    // the most recent intensity without changing the order of overlapping blurs.
+    if (outputWidth * outputHeight > 3_000_000) {
+      for (const previous of blurredSources.values()) previous.width = 0
+      blurredSources.clear()
+    }
     blurredSources.set(blur.intensity, blurred)
   }
 

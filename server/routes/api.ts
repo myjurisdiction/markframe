@@ -1,3 +1,4 @@
+import type { PdfExportService } from "../pdf/PdfExportService";
 import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { ApiError, DocumentService } from "../services/DocumentService";
@@ -12,9 +13,33 @@ export async function registerApiRoutes(
   app: FastifyInstance,
   service: DocumentService,
   assets: AssetService,
+  exports: PdfExportService,
   imageEdits: ImageEditService,
   maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES,
 ) {
+  app.post<{ Params: { id: string }; Body: { expectedRevision: number } }>(
+    "/api/documents/:id/pdf",
+    {
+      schema: {
+        params: {
+          type: "object", required: ["id"],
+          properties: { id: { type: "string", pattern: idPattern } },
+        },
+        body: {
+          type: "object", required: ["expectedRevision"], additionalProperties: false,
+          properties: { expectedRevision: { type: "integer", minimum: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params;
+      const { pdf, revision } = await exports.generate(id, request.body.expectedRevision);
+      return reply.type("application/pdf")
+        .header("Cache-Control", "no-store")
+        .header("Content-Disposition", `attachment; filename="markframe-${id}-r${revision}.pdf"`)
+        .send(pdf);
+    },
+  );
   app.get("/api/health", async () => ({ status: "ok" }));
   app.get("/api/documents", async () => ({ documents: service.list() }));
   app.get<{ Params: { id: string } }>(

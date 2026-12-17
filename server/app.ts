@@ -1,3 +1,4 @@
+import { PdfExportService } from './pdf/PdfExportService'
 import Fastify from 'fastify'
 import multipart from '@fastify/multipart'
 import { registerApiRoutes } from './routes/api'
@@ -17,10 +18,12 @@ export async function createApp(database: Database.Database, storageDirectory: s
     if (statusCode >= 500) app.log.error(error)
     return reply.status(statusCode).send({ error: { code, message: apiError?.message ?? (validationError ? 'Request validation failed.' : 'An internal error occurred.') } })
   })
+  const assets = new AssetService(database, storageDirectory)
   await registerApiRoutes(
     app,
     new DocumentService(database),
-    new AssetService(database, storageDirectory),
+    assets,
+    new PdfExportService(database, assets),
     new ImageEditService(database),
     maxUploadBytes,
   )

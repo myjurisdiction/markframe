@@ -81,7 +81,7 @@ export default function App() {
     setDrafts((current) => {
       const document = documents.find((item) => item.id === id)
       if (!document) return current
-      if (markdown === document.markdown) {
+      if (markdown === document.markdown && !inFlight.current.has(id)) {
         const next = { ...current }
         delete next[id]
         return next
@@ -116,7 +116,7 @@ export default function App() {
           <p className="eyebrow">MARKFRAME · MARKDOWN EDITOR</p>
           <h1>Document workspace</h1>
         </div>
-        <span className="stage-badge">MVP · Milestone 3</span>
+        <span className="stage-badge">MVP · Milestone 4</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">

@@ -1,4 +1,5 @@
 node_modules/
 dist/
+storage/
 *.tsbuildinfo
 .DS_Store

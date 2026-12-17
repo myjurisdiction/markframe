@@ -1,87 +1,172 @@
-import { useCallback, useState } from 'react'
-import { fixtureDocuments } from './fixtures/discoverFixtures'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PersistedDocument } from './services/DocumentApi'
+import { DocumentApi } from './services/DocumentApi'
 import { MarkdownEditor } from './editor/MarkdownEditor'
-import { DocumentDraftService, type DocumentDrafts } from './services/DocumentDraftService'
+
+type SaveStatus = 'saved' | 'saving' | 'error'
 
 export default function App() {
-  const [selectedKey, setSelectedKey] = useState(fixtureDocuments[0]?.key ?? '')
-  const [drafts, setDrafts] = useState<DocumentDrafts>({})
-  const selectedDocument = fixtureDocuments.find(({ key }) => key === selectedKey)
-  const updateDraft = useCallback((documentKey: string, markdown: string) => {
-    const document = fixtureDocuments.find(({ key }) => key === documentKey)
-    if (document) setDrafts((current) => DocumentDraftService.update(current, document, markdown))
+  const [documents, setDocuments] = useState<PersistedDocument[]>([])
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [saveStatuses, setSaveStatuses] = useState<Record<string, SaveStatus>>({})
+  const [selectedId, setSelectedId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const inFlight = useRef(new Set<string>())
+  const blocked = useRef(new Set<string>())
+  const selectedDocument = documents.find((document) => document.id === selectedId)
+  const selectedMarkdown = selectedDocument ? (drafts[selectedId] ?? selectedDocument.markdown) : ''
+  const selectedIsDirty = Boolean(selectedDocument && drafts[selectedId] !== undefined)
+
+  useEffect(() => {
+    let active = true
+    void DocumentApi.list()
+      .then(async (summaries) => Promise.all(summaries.map(({ id }) => DocumentApi.get(id))))
+      .then((loadedDocuments) => {
+        if (!active) return
+        setDocuments(loadedDocuments)
+        setSelectedId(loadedDocuments[0]?.id ?? '')
+        setLoadError(null)
+      })
+      .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Unable to load documents.'))
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    const timers: number[] = []
+    for (const document of documents) {
+      const markdown = drafts[document.id]
+      if (markdown === undefined || markdown === document.markdown || inFlight.current.has(document.id) || blocked.current.has(document.id)) continue
+      const timer = window.setTimeout(() => {
+        inFlight.current.add(document.id)
+        setSaveStatuses((current) => ({ ...current, [document.id]: 'saving' }))
+        void DocumentApi.save(document.id, document.revision, markdown)
+          .then((saved) => {
+            setDocuments((current) => current.map((item) => item.id === saved.id ? saved : item))
+            setDrafts((current) => {
+              if (current[saved.id] !== markdown) return current
+              const next = { ...current }
+              delete next[saved.id]
+              return next
+            })
+            setSaveStatuses((current) => ({ ...current, [saved.id]: 'saved' }))
+          })
+          .catch((error: unknown) => {
+            blocked.current.add(document.id)
+            setSaveStatuses((current) => ({ ...current, [document.id]: 'error' }))
+            console.error('Markdown autosave failed; the local draft is retained.', error)
+          })
+          .finally(() => { inFlight.current.delete(document.id) })
+      }, 650)
+      timers.push(timer)
+    }
+    return () => timers.forEach(window.clearTimeout)
+  }, [documents, drafts])
+
+  useEffect(() => {
+    const hasUnsavedDraft = () => Object.keys(drafts).length > 0 || inFlight.current.size > 0
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!hasUnsavedDraft()) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
+  }, [drafts])
+
+  const updateMarkdown = useCallback((id: string, markdown: string) => {
+    blocked.current.delete(id)
+    setDrafts((current) => {
+      const document = documents.find((item) => item.id === id)
+      if (!document) return current
+      if (markdown === document.markdown) {
+        const next = { ...current }
+        delete next[id]
+        return next
+      }
+      return { ...current, [id]: markdown }
+    })
+    setSaveStatuses((current) => ({ ...current, [id]: 'saving' }))
+  }, [documents])
+
+  const statusLabel = selectedIsDirty
+    ? saveStatuses[selectedId] === 'error' ? 'Save failed · draft retained' : 'Saving changes…'
+    : saveStatuses[selectedId] === 'saved' ? 'All changes saved' : 'Saved'
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <div className="brand-mark" aria-hidden="true">M</div>
         <div>
-          <p className="eyebrow">MARKFRAME · EDITOR POC</p>
-          <h1>Fixture workspace</h1>
+          <p className="eyebrow">MARKFRAME · MARKDOWN EDITOR</p>
+          <h1>Document workspace</h1>
         </div>
-        <span className="stage-badge">Milestone 3</span>
+        <span className="stage-badge">MVP · Milestone 1</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">REFERENCE DOCUMENTS</p>
-            <h2 id="fixture-heading">Choose a sample</h2>
+            <p className="eyebrow">YOUR DOCUMENTS</p>
+            <h2 id="fixture-heading">Choose a document</h2>
           </div>
-          <span className="count-pill">{fixtureDocuments.length} discovered</span>
+          <span className="count-pill">{documents.length} available</span>
         </div>
 
-        {fixtureDocuments.length === 0 ? (
-          <p className="empty-state">No Markdown fixtures were found.</p>
-        ) : (
+        {loading ? <p className="empty-state">Loading documents…</p> : null}
+        {loadError ? <p className="empty-state editor-error" role="alert">{loadError}</p> : null}
+        {!loading && !loadError && documents.length === 0 ? <p className="empty-state">No documents are available.</p> : null}
+        {!loading && !loadError && documents.length > 0 ? (
           <div className="document-layout">
-            <nav className="document-list" aria-label="Sample documents">
-              {fixtureDocuments.map((document) => (
-                <button
-                  aria-current={document.key === selectedKey ? 'page' : undefined}
-                  className={`document-option${document.key === selectedKey ? ' is-selected' : ''}`}
-                  key={document.key}
-                  onClick={() => setSelectedKey(document.key)}
-                  type="button"
-                >
-                  <span className="document-icon" aria-hidden="true">MD</span>
-                  <span className="document-option-copy">
-                    <span className="document-title">{document.title}</span>
-                  <span className="document-meta">
-                    {DocumentDraftService.isDirty(document, drafts) ? 'Unsaved changes · ' : ''}
-                    {document.images.length} images
-                  </span>
-                  </span>
-                  <span className="chevron" aria-hidden="true">›</span>
-                </button>
-              ))}
+            <nav className="document-list" aria-label="Documents">
+              {documents.map((document) => {
+                const dirty = drafts[document.id] !== undefined
+                const status = saveStatuses[document.id]
+                return (
+                  <button
+                    aria-current={document.id === selectedId ? 'page' : undefined}
+                    className={`document-option${document.id === selectedId ? ' is-selected' : ''}`}
+                    key={document.id}
+                    onClick={() => setSelectedId(document.id)}
+                    type="button"
+                  >
+                    <span className="document-icon" aria-hidden="true">MD</span>
+                    <span className="document-option-copy">
+                      <span className="document-title">{document.title}</span>
+                      <span className="document-meta">{dirty ? status === 'error' ? 'Save failed · local draft' : 'Saving…' : `${document.images.length} images`}</span>
+                    </span>
+                    <span className="chevron" aria-hidden="true">›</span>
+                  </button>
+                )
+              })}
             </nav>
 
-            {selectedDocument && (
+            {selectedDocument ? (
               <section className="detail-panel" aria-label="Selected Markdown document">
                 <div className="detail-heading">
                   <div>
-                    <p className="eyebrow">SELECTED FIXTURE</p>
+                    <p className="eyebrow">PERSISTED DOCUMENT</p>
                     <h3>{selectedDocument.title}</h3>
                   </div>
-                  <span className="resolved-badge">Assets resolved</span>
+                  <span className={`resolved-badge${saveStatuses[selectedId] === 'error' ? ' save-error' : ''}`} role="status">{statusLabel}</span>
                 </div>
-                <p className="file-key">{selectedDocument.key}</p>
+                <p className="file-key">{selectedDocument.key} · revision {selectedDocument.revision}</p>
                 <MarkdownEditor
-                  key={selectedDocument.key}
+                  key={selectedDocument.id}
                   document={selectedDocument}
-                  markdown={DocumentDraftService.getMarkdown(selectedDocument, drafts)}
-                  isDirty={DocumentDraftService.isDirty(selectedDocument, drafts)}
-                  onMarkdownChange={(markdown) => updateDraft(selectedDocument.key, markdown)}
+                  markdown={selectedMarkdown}
+                  isDirty={selectedIsDirty}
+                  saveStatus={saveStatuses[selectedId] ?? 'saved'}
+                  onMarkdownChange={(markdown) => updateMarkdown(selectedDocument.id, markdown)}
                 />
               </section>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
       </section>
       <footer className="workspace-footer">
-        Original fixtures are read-only. Unsaved edits are kept per document for this session; downloading creates a separate Markdown file.
+        Changes autosave to the local document database. Original sample files are read-only; Markdown downloads are separate files.
       </footer>
     </main>
   )

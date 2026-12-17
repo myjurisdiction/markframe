@@ -3,8 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
+    "dev:api": "tsx watch server/index.ts",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run"
@@ -19,15 +21,20 @@
     "@lexical/react": "0.54.0",
     "@lexical/rich-text": "0.54.0",
     "@lexical/table": "0.54.0",
+    "better-sqlite3": "13.2.0",
+    "fastify": "5.12.10",
     "lexical": "0.54.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.10.2",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "10.1.0",
+    "tsx": "4.23.16",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

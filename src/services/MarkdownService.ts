@@ -1,13 +1,14 @@
 import { $convertFromMarkdownString, $convertToMarkdownString, MdastExtension, type MdastExportRule, type MdastImportRule } from '@lexical/mdast'
 import { $getRoot, configExtension, type EditorState, type LexicalEditor } from 'lexical'
 import { $isListItemNode } from '@lexical/list'
-import type { FixtureDocument } from '../fixtures/fixtureTypes'
-import { FixtureImageNode, $isFixtureImageNode } from '../editor/FixtureImageNode'
+import type { MarkdownDocument } from '../fixtures/fixtureTypes'
+import { ImageNode, $isImageNode } from '../editor/ImageNode'
 import { $createTaskCheckboxNode } from '../editor/TaskCheckboxNode'
 
-const importedImageIds = new WeakMap<FixtureDocument, Set<string>>()
+const importedImageIds = new WeakMap<MarkdownDocument, Set<string>>()
+const OCCURRENCE_MARKER = 'markframe-occurrence:'
 
-function createMarkdownExtension(document: FixtureDocument) {
+function createMarkdownExtension(document: MarkdownDocument) {
   let usedImageIds = importedImageIds.get(document)
   if (!usedImageIds) {
     usedImageIds = new Set<string>()
@@ -16,13 +17,15 @@ function createMarkdownExtension(document: FixtureDocument) {
   const imageImportRule: MdastImportRule = {
     type: 'image',
     $import(node) {
-      const image = document.images.find((candidate) =>
-        candidate.markdownSrc === node.url && candidate.altText === (node.alt ?? '') && !usedImageIds.has(candidate.id))
+      const occurrenceId = node.title?.match(/markframe-occurrence:([0-9a-f-]{36})/i)?.[1]
+      const image = document.images.find((candidate) => occurrenceId
+        ? candidate.id === occurrenceId && candidate.markdownSrc === node.url
+        : candidate.markdownSrc === node.url && candidate.altText === (node.alt ?? '') && !usedImageIds.has(candidate.id))
       if (!image) {
         throw new Error(`Unresolved Markdown image reference "${node.url}" in ${document.key}`)
       }
       usedImageIds.add(image.id)
-      return new FixtureImageNode(image)
+      return new ImageNode(image)
     },
   }
   const taskItemImportRule: MdastImportRule = {
@@ -40,11 +43,14 @@ function createMarkdownExtension(document: FixtureDocument) {
     $export: () => [],
   }
   const imageExportRule: MdastExportRule = {
-    type: 'fixture-image',
+    type: 'image',
     $export(node) {
-      if (!$isFixtureImageNode(node)) return null
+      if (!$isImageNode(node)) return null
       const image = node.getImage()
-      return { type: 'image', url: image.markdownSrc, alt: image.altText, title: null }
+      return {
+        type: 'image', url: image.markdownSrc, alt: image.altText,
+        title: document.preserveImageIdentity ? `${OCCURRENCE_MARKER}${image.id}` : null,
+      }
     },
   }
 
@@ -61,7 +67,7 @@ function getDownloadFilename(documentKey: string): string {
 export const MarkdownService = {
   createExtension: createMarkdownExtension,
 
-  importDocument(editor: LexicalEditor, document: FixtureDocument, markdown = document.markdown): Promise<void> {
+  importDocument(editor: LexicalEditor, document: MarkdownDocument, markdown = document.markdown): Promise<void> {
     importedImageIds.get(document)?.clear()
     return new Promise((resolve, reject) => {
       try {
@@ -85,7 +91,7 @@ export const MarkdownService = {
     return this.serializeEditorState(editor)
   },
 
-  downloadDocument(editor: LexicalEditor, document: FixtureDocument): string {
+  downloadDocument(editor: LexicalEditor, document: MarkdownDocument): string {
     const markdown = this.exportDocument(editor)
     const filename = getDownloadFilename(document.key)
     const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))

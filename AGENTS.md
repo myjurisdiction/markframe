@@ -2,262 +2,586 @@
 
 ## 1. Project Context
 
-Markframe is a Markdown-first document editor with non-destructive screenshot editing and asynchronous PDF generation.
+Markframe is a standalone Markdown and Screenshot Editor developed as part of the Trupeer technical assessment.
 
-This project is being developed as a senior engineering technical assessment.
+It enables users to:
 
-Prioritize correctness, reliability, maintainability and product quality over feature count.
+1. Create and edit documents using a single-surface WYSIWYG Markdown editor.
+2. Insert and edit screenshots directly inside documents.
+3. Export documents as high-quality PDFs.
+4. Preserve document content and image edits across application reloads.
 
-## 2. Reference Fixtures
+The goal is to build a focused, reliable and polished product rather than maximize the number of features.
 
-The directory `fixtures/markdown-editor-samples/` contains the original sample documents and image assets provided by Trupeer.
+Prioritize:
 
-These are the primary evaluation fixtures for this project.
+- Product quality and user experience.
+- Correctness and reliability.
+- Maintainable architecture.
+- Non-destructive image editing.
+- Consistent document rendering.
+- Resource-efficient PDF generation.
 
-### Expected Directory Structure
+Avoid unnecessary infrastructure and premature abstractions.
 
-```text
-fixtures/
-└── markdown-editor-samples/
-    ├── 01-sso-onboarding-guide/
-    │   ├── document.md
-    │   └── images/
-    │       ├── role-permissions-matrix.png
-    │       ├── saml-attribute-mapping.png
-    │       └── workspace-security-settings.png
-    │
-    ├── 02-webhook-delivery-.../
-    │   ├── document.md
-    │   └── images/
-    │
-    ├── 03-checkout-visual-audit/
-    │   ├── document.md
-    │   └── images/
-    │
-    └── Markdown Editor Assignment - Trupeer.pdf
-```
+## 2. Assignment Requirements
 
-The structure above illustrates the supplied directory layout. Always inspect the actual filesystem rather than assuming filenames or image counts.
+The implementation must satisfy three primary functional areas.
 
-### Fixture Inspection Requirements
+### 2.1 Markdown Editor
 
-Before proposing or implementing editor functionality:
+- Provide a single-surface rich-text editing experience.
+- Markdown formatting must be applied inline as users type.
+- Support headings, paragraphs, ordered and unordered lists, links, blockquotes, inline code, fenced code blocks and tables.
+- Support image insertion anywhere in a document at the current cursor position.
+- Support image insertion through:
+  - File upload.
+  - Drag and drop.
+  - Clipboard paste.
+- Persist documents as Markdown.
+- Restore saved work after application reloads.
 
-1. Enumerate all files and directories recursively.
-2. Identify every Markdown document.
-3. Read each Markdown document completely.
-4. Inspect all associated image assets.
-5. Identify every Markdown construct used.
-6. Identify image references and their relative paths.
-7. Verify that all referenced images exist.
-8. Inspect image dimensions, formats and aspect ratios.
-9. Identify unusually large and very tall images.
-10. Identify complex tables, code blocks and headings.
+The editor should feel like a modern documentation tool rather than a raw Markdown editor with a separate preview pane.
 
-### Important Fixture Rules
+### 2.2 Screenshot Editor
 
-- Treat original fixtures as read-only.
-- Never modify, overwrite or rename supplied files.
-- Preserve original filenames and relative references.
-- Do not assume all documents have identical structures.
-- Do not hardcode a single sample document.
-- All supplied Markdown documents must be included in POC validation.
-- Do not assume that supporting standard Markdown automatically guarantees compatibility with these fixtures.
+Users must be able to select any screenshot inside a document and edit it without leaving the editor.
 
-If the assignment PDF is available in the fixture directory, use it as a requirements reference, not as a Markdown sample.
+Required tools:
 
-## 3. Current Objective: Lexical Proof of Concept
+- Shapes.
+- Text annotations.
+- Blur.
+- Crop.
+- Undo and redo.
 
-The immediate objective is to validate Lexical as the WYSIWYG Markdown editing engine for Markframe.
+Image editing must be non-destructive.
 
-The POC must demonstrate that the supplied Markdown documents can be loaded, edited and serialized without losing their semantic structure or image references.
+When a document is reopened:
 
-Do not implement the complete application during this phase.
+- Every annotation must remain individually movable.
+- Existing annotations must remain editable.
+- Annotations must be removable.
+- Crops must remain adjustable.
+- Crops must be resettable.
+- Original image assets must remain preserved.
 
-### POC Scope
+Image editing metadata and original image assets must be stored separately.
 
-Build a minimal React + TypeScript application that:
+### 2.3 PDF Download
 
-1. Discovers and lists all supplied sample documents.
-2. Allows the user to select a sample document.
-3. Loads its Markdown content into Lexical.
-4. Renders the document in a single-surface WYSIWYG editor.
-5. Supports editing the required Markdown structures.
-6. Displays images at their original document positions.
-7. Resolves image references relative to their respective document directories.
-8. Serializes the edited document back into Markdown.
-9. Allows inspection or downloading of the resulting Markdown.
-10. Supports switching between the supplied sample documents.
+Users must be able to export any document as a PDF.
 
-The POC should demonstrate actual editing and serialization, not just Markdown preview rendering.
+PDF output must satisfy:
 
-## 4. Preferred Editor Architecture
+- Screenshots must never split across pages.
+- Headings must not be orphaned at the bottom of a page.
+- High-resolution screenshots must remain sharp.
+- Text must remain selectable and copyable.
+- Annotations and crops must appear at exactly the same positions as in the editor.
+- Repeated exports of an unchanged document must produce visually and structurally identical PDFs.
 
-Preferred editor: Lexical.
+PDF generation must be asynchronous.
 
-Evaluate the following packages and their compatibility:
+Users must be able to continue editing while an export is processing.
 
-- lexical
-- @lexical/react
-- @lexical/markdown
-- @lexical/rich-text
-- @lexical/list
-- @lexical/link
-- @lexical/code
-- @lexical/table
+The export system must support at least 10 simultaneous export requests without crashing or significantly degrading the editor.
 
-Verify package compatibility and capabilities before introducing dependencies.
+## 3. Existing POC: Validated Baseline
 
-Use official, maintained Lexical packages wherever possible.
+The Lexical Markdown POC has been completed on the `poc/lexical-markdown` branch.
 
-Do not introduce experimental packages without explicitly explaining the tradeoffs.
+The current development branch should build upon that implementation.
 
-## 5. Markdown Requirements
+### Existing Technology Stack
 
-The editor must support:
+- React.
+- TypeScript.
+- Vite.
+- Lexical 0.54.0.
+- @lexical/mdast.
+- CommonMark and GFM extensions.
+- Vitest.
+
+### Existing Capabilities
+
+- Single-surface Lexical editor.
+- Markdown import and export.
+- Headings and inline formatting.
+- Lists and nested lists.
+- Links and blockquotes.
+- Inline and fenced code blocks.
+- Tables.
+- GFM task checkboxes.
+- Custom image nodes.
+- Relative image reference preservation.
+- Three supplied Markdown fixtures.
+- Ten supplied image assets.
+- Per-document in-memory draft management.
+- Markdown download.
+- Automated Markdown round-trip tests.
+
+### Existing Services and Components
+
+- `MarkdownService.ts`
+- `DocumentDraftService.ts`
+- `FixtureImageNode.tsx`
+- `TaskCheckboxNode.tsx`
+- `MarkdownEditor.tsx`
+- `editorExtensions.ts`
+- `discoverFixtures.ts`
+
+Inspect the actual repository before making changes.
+
+Do not unnecessarily replace, duplicate or rewrite working POC functionality.
+
+Preserve the existing fixture compatibility and tests.
+
+## 4. Reference Fixtures
+
+The original Trupeer sample assets are located under:
+
+`fixtures/markdown-editor-samples/`
+
+They contain three Markdown documents and ten associated images.
+
+Treat these files as read-only.
+
+Requirements:
+
+1. Preserve original filenames and relative references.
+2. Do not modify or overwrite original fixtures.
+3. Continue testing against all three documents.
+4. Preserve existing image ordering and positioning.
+5. Include the high-resolution and unusually tall screenshots in visual testing.
+6. Verify all image references resolve correctly.
+
+The supplied assignment PDF is the primary source of product requirements.
+
+Do not infer requirements that contradict the assignment.
+
+## 5. Engineering Architecture
+
+Use a modular architecture with clear boundaries between:
+
+- Document management.
+- Markdown conversion.
+- Image asset management.
+- Screenshot editing.
+- Persistence.
+- PDF rendering.
+- Asynchronous export processing.
+
+Keep business logic separate from React components.
+
+### Core Architecture Principles
+
+1. Markdown is the canonical document representation.
+2. Lexical EditorState is the runtime editing representation.
+3. Original image assets must remain immutable.
+4. Image-editing metadata must be independently persisted.
+5. Rendered image previews must be derived from source assets and editing metadata.
+6. PDF generation must operate on a consistent document snapshot.
+7. Editing and exporting must not interfere with each other.
+8. Document and image references must remain valid after reload.
+
+Prefer small, well-defined services over large components that combine unrelated responsibilities.
+
+## 6. Markdown Editor Requirements
+
+Maintain the existing Lexical implementation.
+
+Preserve support for:
 
 - Headings.
-- Ordered and unordered lists.
+- Paragraphs.
+- Bold and italic formatting.
 - Links.
+- Ordered and unordered lists.
+- Nested lists.
 - Blockquotes.
 - Inline code.
 - Fenced code blocks.
 - Tables.
+- GFM task checkboxes.
 - Images.
 
-Markdown is the canonical persisted document format.
+### Markdown Editing Behaviour
 
-Lexical EditorState is the runtime editing representation.
+- Markdown shortcuts must transform into rich-text formatting.
+- Editing must happen directly inside the document.
+- Avoid a separate Markdown source and preview layout.
+- Preserve document structure during import and export.
+- Handle keyboard navigation and selection consistently.
 
-### Markdown Import and Export
+### Image Insertion
 
-Evaluate the standard Lexical Markdown transformers first.
+Implement:
 
-Determine which requirements need custom nodes, transformers or plugins.
+- File upload.
+- Drag-and-drop.
+- Clipboard paste.
 
-Pay particular attention to:
+Images must be inserted at the current cursor position.
 
-- Table import and serialization.
-- Image node implementation.
-- Relative image references.
-- Code block language preservation.
-- Nested lists.
-- Markdown round-trip consistency.
+Handle asynchronous uploads without losing the intended insertion position.
 
-Markdown import/export must preserve document semantics.
+Provide appropriate loading, success and failure feedback.
 
-Do not silently discard unsupported syntax or image references.
+Do not insert broken image references when uploads fail.
 
-Where a construct cannot be represented reliably, document the limitation rather than silently losing content.
+Validate file types and reasonable size limits.
 
-## 6. Image Requirements
+## 7. Image Asset Management
 
-Images must be represented through appropriate custom document nodes.
+Separate original assets from their editing metadata.
 
-Preserve:
+Use a consistent image identity across:
 
-- Asset references.
-- Original image URLs or relative paths.
-- Alt text.
-- Original image identity.
-- Image position within the document.
+- Lexical nodes.
+- Markdown references.
+- Image storage.
+- Screenshot editing.
+- PDF rendering.
 
-Image references must resolve correctly for all three sample documents.
+An image record should contain the information necessary to identify the original asset and its editing state.
 
-Do not embed destructive image modifications into original image assets.
+Do not permanently modify original image files during annotation or cropping.
 
-The POC does not require image annotation functionality.
+Avoid storing Base64 image data inside Markdown documents.
 
-## 7. POC Acceptance Criteria
+Choose an appropriate local persistence strategy after inspecting the existing application architecture.
 
-The POC is considered successful when:
+No external cloud storage is required for this assignment.
 
-1. All supplied Markdown documents are discovered.
-2. Each document loads successfully into Lexical.
-3. Required Markdown structures render correctly.
-4. Tables preserve their rows, columns and cell content.
-5. Images appear in their original document positions.
-6. Relative image references resolve correctly.
-7. Existing document content can be edited.
-8. Markdown can be serialized from Lexical.
-9. Re-importing serialized Markdown preserves semantic structure.
-10. No content or image references are silently lost.
-11. TypeScript checks pass.
-12. The production build succeeds.
+## 8. Screenshot Editing Architecture
 
-Use normalized Markdown AST comparisons where appropriate rather than relying exclusively on exact string equality.
+The screenshot editor must integrate with the existing Markdown editor.
 
-Whitespace or formatting normalization is acceptable where semantics remain unchanged.
+Users must be able to open an image editor by selecting an inline image.
 
-## 8. POC Constraints
+Evaluate an appropriate image-editing library, such as Fabric.js, before implementation.
 
-- Focus only on Lexical and Markdown compatibility.
-- Do not implement screenshot annotation tools yet.
-- Do not implement PDF generation yet.
-- Do not introduce backend infrastructure yet.
-- Do not introduce authentication.
-- Do not introduce cloud storage.
-- Do not implement unnecessary application features.
-- Do not introduce experimental dependencies without explicitly explaining the tradeoff.
+### Required Tools
 
-Use local fixture assets for the POC.
+- Rectangle and other relevant shapes.
+- Text annotations.
+- Blur regions.
+- Cropping.
+- Undo.
+- Redo.
 
-## 9. Engineering Principles
+### Non-destructive Editing
 
-1. Use TypeScript throughout.
-2. Prefer modular, maintainable architecture.
-3. Keep business logic separate from UI components.
-4. Avoid unnecessary dependencies.
-5. Avoid premature abstractions.
-6. Do not overengineer.
-7. Write tests for important functionality.
-8. Preserve working functionality when introducing changes.
-9. Explain significant architectural decisions.
-10. Never claim functionality works without verification.
-11. Prefer readable and explicit implementations over clever abstractions.
+Maintain structured editing metadata independently from the source image.
 
-## 10. Agent Workflow
+The metadata should support:
 
-Before implementing a task:
+- Annotation identity.
+- Annotation type.
+- Position and dimensions.
+- Styling properties.
+- Text content.
+- Blur-region geometry.
+- Crop coordinates.
+- Editing history where required.
 
-1. Inspect the existing repository.
-2. Read this AGENTS.md file.
-3. Understand the requirements.
-4. Inspect all relevant reference fixtures.
-5. Identify relevant files.
-6. Propose an implementation plan.
-7. Explain risks and tradeoffs.
-8. Identify required dependencies.
+Annotations must remain individually editable after document reload.
 
-For the initial POC, follow a two-stage workflow:
+Cropping must preserve enough original image information to allow adjustment and reset.
 
-**Stage 1: Analysis**
+Blur regions must reliably obscure the underlying content in exported output while retaining editable blur metadata.
 
-- Inspect the repository and all sample documents.
-- Evaluate Lexical compatibility.
-- Present the architecture and implementation plan.
-- Identify unresolved technical risks.
+### Coordinate Consistency
 
-Wait for explicit approval before beginning implementation.
+Define a consistent coordinate system for:
 
-**Stage 2: Implementation**
+- Original image dimensions.
+- Displayed image dimensions.
+- Annotation positions.
+- Crop coordinates.
+- Exported PDF dimensions.
 
-After approval:
+Ensure scaling and resizing do not change annotation alignment.
 
-- Implement only the approved POC scope.
-- Work in small, independently verifiable milestones.
-- Run tests after significant changes.
+## 9. Persistence Requirements
+
+The application must preserve document content and screenshot edits across browser reloads.
+
+The assignment permits local persistence and does not require external cloud infrastructure or authentication.
+
+Choose the simplest reliable architecture that satisfies the requirements.
+
+Evaluate:
+
+- Local backend with filesystem storage.
+- IndexedDB.
+- A lightweight embedded database.
+- Other appropriate local persistence mechanisms.
+
+Do not introduce unnecessary distributed infrastructure.
+
+### Persistence Responsibilities
+
+Persist:
+
+- Markdown document content.
+- Image assets.
+- Image-editing metadata.
+- Crop information.
+- Annotation properties.
+- Document-to-image relationships.
+
+Ensure document and image updates remain consistent.
+
+Handle interrupted saves and failed operations gracefully.
+
+Avoid losing the last successfully saved document state.
+
+## 10. PDF Generation Architecture
+
+PDF export is a critical part of the assignment.
+
+Evaluate a reliable rendering approach, including Playwright where appropriate.
+
+### PDF Requirements
+
+- Selectable and copyable text.
+- Sharp high-resolution screenshots.
+- Correct annotation rendering.
+- Correct crop rendering.
+- Consistent typography and layout.
+- No screenshot splitting across pages.
+- No orphaned headings.
+- Predictable margins and page dimensions.
+
+Use appropriate print CSS and pagination rules.
+
+Consider:
+
+- `break-inside: avoid`.
+- Heading keep-with-next behaviour.
+- Image sizing constraints.
+- Font loading.
+- Deterministic rendering.
+- High-resolution image handling.
+
+Do not flatten the entire document into a single image.
+
+Preserve selectable document text.
+
+### Deterministic Exports
+
+Exporting an unchanged document repeatedly must produce visually and structurally identical output.
+
+Use a consistent document snapshot and rendering configuration.
+
+Account for asynchronous font and image loading before producing the PDF.
+
+## 11. Asynchronous Export Processing
+
+PDF generation must not block the editor.
+
+When a user requests an export:
+
+1. Capture a consistent document snapshot.
+2. Create an export job.
+3. Process the job independently.
+4. Report its status.
+5. Make the PDF available when complete.
+
+Support:
+
+- Pending jobs.
+- Processing jobs.
+- Completed jobs.
+- Failed jobs.
+- Error reporting.
+- Download availability.
+
+### Concurrency and Resource Management
+
+The system must handle at least ten simultaneous export requests.
+
+Consider:
+
+- Bounded job queues.
+- Controlled worker concurrency.
+- Browser/page resource management.
+- Cleanup after completion.
+- Failure isolation.
+- Memory consumption.
+- Retry behaviour where appropriate.
+
+One failed export must not crash the application or affect other export jobs.
+
+Do not create an unnecessarily complex distributed job-processing system for this assignment.
+
+## 12. User Experience and Product Quality
+
+The application should feel like a focused, polished documentation product.
+
+Prioritize:
+
+- Intuitive editing.
+- Clear navigation.
+- Responsive layouts.
+- Immediate editing feedback.
+- Autosave status.
+- Upload progress.
+- Screenshot editing controls.
+- Undo/redo feedback.
+- Export progress and error states.
+- Clear recovery from failed operations.
+
+The Trupeer design language is an optional enhancement.
+
+Prioritize core functional correctness before visual polish.
+
+## 13. Testing and Quality Assurance
+
+Use automated tests and manual validation.
+
+### Markdown Tests
+
+- All three sample documents load.
+- All supported Markdown structures survive round-tripping.
+- Image references remain valid.
+- New image insertion works through upload, paste and drag-and-drop.
+
+### Screenshot Editing Tests
+
+- Annotations can be created.
+- Annotations can be moved.
+- Annotations can be edited.
+- Annotations can be deleted.
+- Blur regions render correctly.
+- Crops can be adjusted and reset.
+- Undo and redo work.
+- Image edits survive reload.
+
+### Persistence Tests
+
+- Documents survive reloads.
+- Image assets remain available.
+- Editing metadata is restored.
+- Document and image references remain consistent.
+- Failed saves do not silently lose work.
+
+### PDF Tests
+
+- Screenshots are not split across pages.
+- Headings are not orphaned.
+- Text remains selectable.
+- High-resolution images remain sharp.
+- Crops and annotations match the editor.
+- Repeated exports are deterministic.
+- At least ten simultaneous export requests are handled safely.
+
+### Engineering Checks
+
+Before completing a milestone:
+
+- Run automated tests.
+- Run TypeScript checks.
+- Run the production build.
+- Review the Git diff.
+- Verify original fixtures remain unchanged.
+- Report known limitations.
+
+Never claim functionality works without verification.
+
+## 14. Development Workflow for Coding Agents
+
+Before starting any implementation:
+
+1. Read this AGENTS.md file.
+2. Inspect the existing repository.
+3. Understand the completed POC architecture.
+4. Review relevant assignment requirements.
+5. Identify existing reusable services and components.
+6. Identify technical risks.
+7. Propose an implementation plan.
+8. Define acceptance criteria.
+
+For significant architectural changes, present the plan and wait for approval.
+
+### Implementation Rules
+
+- Use TypeScript throughout.
+- Prefer existing dependencies when appropriate.
+- Avoid unnecessary packages.
+- Verify library APIs against installed versions.
+- Keep changes narrowly scoped.
 - Avoid unrelated refactoring.
+- Preserve existing working tests.
+- Do not modify original fixtures.
+- Do not overengineer.
+- Explain important architectural tradeoffs.
 
-After implementation:
+Implement in independently testable milestones.
 
-1. Run tests.
-2. Run TypeScript checks.
-3. Run the production build.
-4. Verify all supplied sample documents.
-5. Report changed files.
-6. Report test results.
-7. Report limitations and incomplete functionality.
-8. Explain significant architectural decisions.
+After each milestone, report:
 
-Keep each implementation task narrowly scoped.
+1. What was implemented.
+2. Files created or modified.
+3. Architectural decisions.
+4. Tests executed.
+5. Test results.
+6. Known limitations.
+7. Recommended next steps.
+
+Wait for review before expanding into the next major scope.
+
+## 15. Prioritization
+
+Follow this priority order:
+
+### P0 — Mandatory functionality
+
+- Markdown editor.
+- Image upload, drag-and-drop and clipboard paste.
+- Document persistence.
+- Non-destructive screenshot editing.
+- Shapes, text, blur and crop.
+- Undo and redo.
+- PDF generation.
+- PDF pagination and selectable text.
+- Asynchronous exports.
+- Safe concurrent export processing.
+
+### P1 — Product hardening
+
+- Error recovery.
+- Resource management.
+- Responsive design.
+- Improved editing experience.
+- Export progress and status.
+- Performance optimization.
+
+### P2 — Optional enhancements
+
+- Local version history.
+- Trupeer-inspired visual design refinements.
+
+Do not prioritize optional enhancements over mandatory requirements.
+
+## 16. Submission Requirements
+
+The final repository must include:
+
+- Clear installation instructions.
+- A single-command application startup workflow.
+- Architecture and implementation documentation.
+- A short description of key architectural decisions and tradeoffs.
+- Known limitations and future improvements.
+
+The submitted application must be runnable and demonstrable without external cloud configuration or authentication.
+
+---
+
+**Final engineering principle:**
+
+Build a focused, reliable product that demonstrates strong engineering judgment.
+
+Correctness, consistency, persistence and user experience are more important than adding features that are not required by the assignment.

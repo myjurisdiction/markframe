@@ -6,15 +6,15 @@ import { CheckListExtension, ListExtension } from '@lexical/list'
 import { LinkExtension } from '@lexical/link'
 import { RichTextExtension } from '@lexical/rich-text'
 import { configExtension, defineExtension } from 'lexical'
-import type { FixtureDocument } from '../fixtures/fixtureTypes'
-import { FixtureImageNode } from './FixtureImageNode'
+import type { MarkdownDocument } from '../fixtures/fixtureTypes'
+import { ImageNode } from './ImageNode'
 import { TaskCheckboxNode } from './TaskCheckboxNode'
 import { MarkdownService } from '../services/MarkdownService'
 
-export function createEditorExtension(document: FixtureDocument) {
+export function createEditorExtension(document: MarkdownDocument) {
   return defineExtension({
     name: `markframe/editor/${document.key}`,
-    nodes: [FixtureImageNode, TaskCheckboxNode],
+    nodes: [ImageNode, TaskCheckboxNode],
     dependencies: [
       MdastCommonMarkExtension,
       MdastGfmExtension,

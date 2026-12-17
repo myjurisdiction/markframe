@@ -1,5 +1,9 @@
 # Markframe
 
+## Current implementation
+
+The current branch contains the Lexical Markdown editor and MVP Milestone 1 document persistence foundation. Documents are stored as Markdown in SQLite; original sample images are copied into local storage and served by the Fastify API. Screenshot annotation, image insertion and PDF export remain future milestones.
+
 **A Markdown-first document editor with non-destructive screenshot editing and asynchronous PDF exports.**
 
 Markframe is a lightweight document creation tool that brings Markdown editing, screenshot annotation and PDF generation into a single workspace.
@@ -79,30 +83,11 @@ Bounded concurrency helps prevent simultaneous export requests from exhausting a
 
 ```text
 markframe/
-├── apps/
-│   ├── web/
-│   │   └── src/
-│   │       ├── components/
-│   │       ├── hooks/
-│   │       ├── services/
-│   │       └── stores/
-│   │
-│   └── server/
-│       └── src/
-│           ├── routes/
-│           ├── services/
-│           ├── workers/
-│           └── database/
-│
-├── packages/
-│   └── shared/
-│       └── src/
-│
-├── storage/
-│   ├── uploads/
-│   └── exports/
-│
-├── AGENTS.md
+├── src/                 # React editor, fixture regression helpers, services
+├── server/              # Fastify routes, SQLite schema, persistence services
+├── tests/               # Vitest editor, fixture and persistence tests
+├── fixtures/            # Read-only Markdown samples and original images
+├── storage/              # Local SQLite database and immutable asset copies (ignored)
 └── package.json
 ```
 
@@ -130,6 +115,7 @@ npm run dev
 The application will start the frontend and backend development servers.
 
 Refer to the application logs for their local URLs.
+The local database and copied images are stored under `storage/` by default. Set `MARKFRAME_STORAGE_DIR` to use another directory.
 
 ## 🧪 Engineering Priorities
 
@@ -145,8 +131,8 @@ The project prioritizes:
 
 ## 🛣️ Development Roadmap
 
-- [ ] Single-surface Markdown editor.
-- [ ] Markdown document persistence.
+- [x] Single-surface Markdown editor.
+- [x] Markdown document persistence.
 - [ ] Image upload, drag-and-drop and clipboard support.
 - [ ] Non-destructive screenshot annotations.
 - [ ] Crop, blur and undo/redo.

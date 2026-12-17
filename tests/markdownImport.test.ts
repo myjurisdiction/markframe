@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { buildEditorFromExtensions } from '@lexical/extension'
 import { $getRoot, $isElementNode, $isTextNode, type LexicalNode } from 'lexical'
@@ -9,7 +10,7 @@ import { TableCellNode, TableNode } from '@lexical/table'
 import { HeadingNode, QuoteNode } from '@lexical/rich-text'
 import { fixtureDocuments } from '../src/fixtures/discoverFixtures'
 import { createEditorExtension } from '../src/editor/editorExtensions'
-import { $isFixtureImageNode } from '../src/editor/FixtureImageNode'
+import { $isImageNode as $isFixtureImageNode } from '../src/editor/ImageNode'
 import { $isTaskCheckboxNode, setTaskCheckboxChecked } from '../src/editor/TaskCheckboxNode'
 import { MarkdownService } from '../src/services/MarkdownService'
 
@@ -152,6 +153,30 @@ describe('Lexical fixture import', () => {
     const serialized = MarkdownService.exportDocument(editor)
     await MarkdownService.importDocument(editor, document, serialized)
     expect(MarkdownService.exportDocument(editor)).toBe(serialized)
+  })
+
+  it('preserves persistent occurrence IDs through Lexical serialization and reordering', async () => {
+    const fixture = fixtureDocuments[0]
+    const document = {
+      ...fixture,
+      preserveImageIdentity: true,
+      images: fixture.images.map((image) => ({ ...image, id: randomUUID(), displayUrl: `/api/assets/${image.assetId}` })),
+    }
+    let imageIndex = 0
+    const markdown = fixture.markdown.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_whole, alt: string, src: string) =>
+      `![${alt}](${src} "markframe-occurrence:${document.images[imageIndex++]!.id}")`)
+    const editor = buildEditorFromExtensions(createEditorExtension(document))
+    await MarkdownService.importDocument(editor, document, markdown)
+    const serialized = MarkdownService.exportDocument(editor)
+    expect([...serialized.matchAll(/markframe-occurrence:([0-9a-f-]{36})/g)].map((match) => match[1]))
+      .toEqual(document.images.map(({ id }) => id))
+
+    const imageLines = serialized.match(/^!\[[^\n]+$/gm) as string[]
+    const reordered = serialized.replace(imageLines[0]!, '__IMAGE_A__').replace(imageLines[1]!, imageLines[0]!).replace('__IMAGE_A__', imageLines[1]!)
+    await MarkdownService.importDocument(editor, document, reordered)
+    const reorderedIds = editor.getEditorState().read(() => descendants($getRoot())
+      .flatMap((node) => $isFixtureImageNode(node) ? [node.getImage().id] : []))
+    expect(reorderedIds).toEqual([document.images[1]!.id, document.images[0]!.id, document.images[2]!.id])
   })
 
   it('exports edits to a heading, table cell and fenced code block and re-imports them', async () => {

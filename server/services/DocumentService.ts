@@ -1,14 +1,8 @@
 import type Database from 'better-sqlite3'
 
-export type ImageOccurrence = {
-  id: string
-  assetId: string
-  markdownSrc: string
-  altText: string
-  displayUrl: string
-  width: number | null
-  height: number | null
-}
+import type { ImageOccurrence } from '../../shared/versions'
+export type { ImageOccurrence } from '../../shared/versions'
+
 export type DocumentRecord = {
   id: string
   key: string

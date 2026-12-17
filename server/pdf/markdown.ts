@@ -5,16 +5,16 @@ import { toHast } from 'mdast-util-to-hast'
 import { toHtml } from 'hast-util-to-html'
 import type { Element, Root } from 'hast'
 import { ApiError } from '../services/DocumentService'
-import type { PdfSnapshot } from './snapshot'
+import type { ImageOccurrence } from '../../shared/versions'
 
-export function renderMarkdown(snapshot: PdfSnapshot) {
+export function renderMarkdown<T extends ImageOccurrence>(snapshot: { markdown: string; images: T[] }) {
   const tree = fromMarkdown(snapshot.markdown, {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
   })
   // Raw HTML is disabled. Only local occurrence IDs may supply image data.
   const html = toHast(tree)
-  const images: PdfSnapshot['images'] = []
+  const images: T[] = []
   const byId = new Map(snapshot.images.map((image) => [image.id, image]))
   function prepare(parent: Root | Element) {
     for (const node of parent.children) {

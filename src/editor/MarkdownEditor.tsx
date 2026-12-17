@@ -1,3 +1,4 @@
+import type { OnRestored } from './VersionHistory'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LexicalExtensionComposer } from '@lexical/react/LexicalExtensionComposer'
 import { ContentEditable } from '@lexical/react/LexicalContentEditable'
@@ -50,6 +51,7 @@ export function MarkdownEditor({
   uploadErrors,
   onUploadError,
   onUploadStart,
+  onRestored,
   onMarkdownChange,
 }: {
   document: MarkdownDocument
@@ -59,6 +61,7 @@ export function MarkdownEditor({
   uploadErrors: string[]
   onUploadError: (message: string) => void
   onUploadStart: () => void
+  onRestored: OnRestored
   onMarkdownChange: (markdown: string) => void
 }) {
   const documentKey = document.id ?? document.key
@@ -73,6 +76,7 @@ export function MarkdownEditor({
         uploadErrors={uploadErrors}
         onUploadError={onUploadError}
         onUploadStart={onUploadStart}
+        onRestored={onRestored}
       >
         <ContentEditable className="editor-content" aria-label={`${document.title} editor`} />
       </ImageInsertionPlugin>

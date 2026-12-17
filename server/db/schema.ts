@@ -60,4 +60,21 @@ CREATE TABLE IF NOT EXISTS export_jobs (
 CREATE INDEX IF NOT EXISTS export_fifo ON export_jobs(status,sequence);
 CREATE INDEX IF NOT EXISTS document_exports ON export_jobs(document_id,sequence);
 CREATE INDEX IF NOT EXISTS export_expiry ON export_jobs(completed_at);
+CREATE TABLE IF NOT EXISTS document_versions (
+  id TEXT PRIMARY KEY NOT NULL,
+  document_id TEXT NOT NULL REFERENCES documents(id),
+  number INTEGER NOT NULL CHECK(number > 0),
+  revision INTEGER NOT NULL CHECK(revision > 0),
+  snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),
+  content_hash TEXT NOT NULL,
+  description TEXT CHECK(length(description) <= 160),
+  version_type TEXT NOT NULL CHECK(version_type IN ('manual','safety_checkpoint','restoration')),
+  restored_from_version_id TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(document_id,number),
+  UNIQUE(document_id,id),
+  FOREIGN KEY(document_id,restored_from_version_id) REFERENCES document_versions(document_id,id),
+  CHECK((version_type='restoration') = (restored_from_version_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS versions_by_content ON document_versions(document_id,content_hash);
 `;

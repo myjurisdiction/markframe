@@ -79,7 +79,7 @@ export class ImageEditService {
   }
 }
 
-function validateState(value: unknown, occurrenceId: string, original: OccurrenceRow): ImageEditState {
+export function validateState(value: unknown, occurrenceId: string, original: OccurrenceRow): ImageEditState {
   if (!isRecord(value) || !hasExactKeys(value, ['schemaVersion', 'occurrenceId', 'assetId', 'originalWidth', 'originalHeight', 'crop', 'annotations']) ||
       value.schemaVersion !== 1 || value.occurrenceId !== occurrenceId ||
       value.assetId !== original.asset_id || value.originalWidth !== original.width ||

@@ -28,3 +28,19 @@ describe('Document API save failures', () => {
     expect(saved.preserveImageIdentity).toBe(true)
   })
 })
+
+it('waits for an outstanding screenshot write before saving a manual checkpoint', async () => {
+  let finish!: (value:Response)=>void
+  const pending=new Promise<Response>(resolve=>{finish=resolve})
+  const fetchMock=vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json({created:true}))
+  vi.stubGlobal('fetch',fetchMock)
+  const {createEmptyImageEdit}=await import('../shared/imageEdits')
+  const editing=DocumentApi.saveImageEdit('doc',createEmptyImageEdit('image','asset',100,100),0)
+  const checkpoint=DocumentApi.saveVersion('doc',1,'')
+  await new Promise(resolve=>setTimeout(resolve,0))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  finish(Response.json({revision:1}))
+  await editing
+  await checkpoint
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/documents/doc/versions',expect.objectContaining({method:'POST'}))
+})

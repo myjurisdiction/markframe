@@ -1,3 +1,5 @@
+import { registerVersionRoutes } from './routes/versions'
+import { VersionService } from './services/VersionService'
 import { ExportJobService } from './exports/ExportJobService'
 import { ExportQueue } from './exports/ExportQueue'
 import { exportConfig, type ExportConfig } from './exports/config'
@@ -35,5 +37,6 @@ export async function createApp(database: Database.Database, storageDirectory: s
   const queue = new ExportQueue(jobs,options.renderer ?? new PdfExportService(assets))
   app.addHook('onClose', async () => queue.close())
   registerExportRoutes(app,jobs,queue)
+  registerVersionRoutes(app,new VersionService(database,storageDirectory))
   return app
 }

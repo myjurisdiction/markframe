@@ -139,3 +139,31 @@ h1 { margin-bottom: 0; font-size: 18px; font-weight: 700; }
 .export-history button { cursor: pointer; background: none; border: 0; padding: 0; }
 .export-history button:disabled { opacity: .6; cursor: default; }
 .export-error { color: #b42318; }
+
+.version-dialog { width: min(440px,94vw); max-height: 90dvh; padding: 22px; border: 1px solid #dedfeb; border-radius: 15px; color: #303442; font-size: 13px; box-shadow: 0 24px 80px #13172d38; }
+.version-dialog::backdrop { background: #16192299; }
+.version-dialog.wide { width: min(1020px,94vw); }
+.version-dialog header, .version-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.version-dialog header { margin-bottom: 16px; }
+.version-dialog h2 { font-size: 18px; margin: 0; }
+.version-dialog footer { margin-top: 16px; font-size: 12px; color: #666d7a; }
+.version-dialog form input { display: block; width: 100%; margin: 8px 0 14px; padding: 10px; font: inherit; border: 1px solid #cacbd8; border-radius: 8px; }
+.version-dialog form p { color: #666d7a; line-height: 1.5; }
+.version-dialog .download-button { padding: 9px 14px; font-size: 12px; }
+.version-body { display: grid; grid-template-columns: minmax(190px,27%) minmax(0,1fr); height: min(62dvh,680px); border: 1px solid #e4e6eb; border-radius: 10px; overflow: hidden; }
+.version-body nav { overflow: auto; background: #f8f8fc; padding: 8px; }
+.version-body nav button { display: grid; gap: 6px; width: 100%; padding: 12px; text-align: left; color: #646b7b; background: transparent; border: 1px solid transparent; border-radius: 8px; font-size: 11px; cursor: pointer; overflow-wrap: anywhere; }
+.version-body nav button:hover { background: white; }
+.version-body nav button[aria-pressed=true] { background: #f0edff; border-color: #d7d2fc; color: #5046a5; }
+.version-body strong { font-size: 13px; }
+.version-preview { overflow: auto; padding: 22px; line-height: 1.6; overflow-wrap: anywhere; }
+.version-preview img { display: block; max-width: 100%; margin: 12px auto; }
+.version-preview pre { padding: 12px; background: #f4f5f7; overflow: auto; }
+.version-preview table { border-collapse: collapse; }
+.version-preview td,.version-preview th { padding: 6px; border: 1px solid #e4e6eb; }
+.restore-notice { font-size: 12px; color: #25824c; }
+@media (max-width: 680px) {
+  .version-dialog { padding: 14px; }
+  .version-body { grid-template-columns: 1fr; grid-template-rows: 30% 70%; }
+  .version-preview { padding: 12px; }
+}

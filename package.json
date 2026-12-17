@@ -12,7 +12,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
-    "test:pdf-browser": "tsx tests/browser/pdf.ts"
+    "test:pdf-browser": "tsx tests/browser/pdf.ts",
+    "test:versions-browser": "tsx tests/browser/versions.ts"
   },
   "dependencies": {
     "@fastify/multipart": "10.1.10",

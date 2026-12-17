@@ -11,6 +11,7 @@ export default function App() {
   const [saveStatuses, setSaveStatuses] = useState<Record<string, SaveStatus>>({})
   const [uploadErrors, setUploadErrors] = useState<Record<string, string[]>>({})
   const [selectedId, setSelectedId] = useState('')
+  const [restored,setRestored]=useState<{id:string;revision:number;notice:string}>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const inFlight = useRef(new Set<string>())
@@ -116,7 +117,7 @@ export default function App() {
           <p className="eyebrow">MARKFRAME · MARKDOWN EDITOR</p>
           <h1>Document workspace</h1>
         </div>
-        <span className="stage-badge">MVP · Milestone 5</span>
+        <span className="stage-badge">MVP · Milestone 5.5</span>
       </header>
 
       <section className="workspace-card" aria-labelledby="fixture-heading">
@@ -166,8 +167,15 @@ export default function App() {
                   <span className={`resolved-badge${saveStatuses[selectedId] === 'error' ? ' save-error' : ''}`} role="status">{statusLabel}</span>
                 </div>
                 <p className="file-key">{selectedDocument.key} · revision {selectedDocument.revision}</p>
+                {restored?.id===selectedId && restored.revision===selectedDocument.revision && !selectedIsDirty &&
+                  <span className="restore-notice" role="status">{restored.notice}</span>}
                 <MarkdownEditor
-                  key={selectedDocument.id}
+                  key={selectedDocument.id+'-'+(restored?.id===selectedId?restored.revision:0)}
+                  onRestored={(updated,notice)=>{
+                    setDocuments(current=>current.map(item=>item.id===updated.id?updated:item))
+                    setRestored({id:updated.id,revision:updated.revision,notice})
+                    clearUploadErrors(updated.id)
+                  }}
                   document={selectedDocument}
                   markdown={selectedMarkdown}
                   isDirty={selectedIsDirty}

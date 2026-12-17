@@ -1,3 +1,4 @@
+import type { VersionList, VersionInfo, VersionDetail } from '../../shared/versions'
 import type { ExportJob } from '../../shared/exportJobs'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import type { ImageEditState, PersistedImageEdit } from '../../shared/imageEdits'
@@ -28,6 +29,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+// A modal may close while its save is still on the network. Wait only for
+// screenshot writes belonging to the document being checkpointed or restored.
+const pendingEdits = new Map<Promise<PersistedImageEdit>, string>()
+
+async function trackEdit(id: string, write: Promise<PersistedImageEdit>) {
+  pendingEdits.set(write,id)
+  try { return await write } finally { pendingEdits.delete(write) }
+}
+
+async function waitForEdits(id: string) {
+  await Promise.all(Array.from(pendingEdits, ([write, owner]) => owner === id ? write : undefined))
+}
+
 export const DocumentApi = {
   async list(): Promise<Array<{ id: string; key: string; title: string; revision: number; updatedAt: string }>> {
     const result = await request<{ documents: Array<{ id: string; key: string; title: string; revision: number; updatedAt: string }> }>('/api/documents')
@@ -43,6 +57,30 @@ export const DocumentApi = {
     return request<PersistedDocument>(`/api/documents/${encodeURIComponent(id)}`, {
       method: 'PUT', body: JSON.stringify({ expectedRevision, markdown }),
     }).then((document) => ({ ...document, preserveImageIdentity: true }))
+  },
+
+  async saveVersion(id:string,expectedRevision:number,description:string) {
+    await waitForEdits(id)
+    return request<{created:boolean;version:VersionInfo}>(`/api/documents/${id}/versions`,{
+      method:'POST',body:JSON.stringify({expectedRevision,description})
+    })
+  },
+
+  async versions(id:string) {
+    await waitForEdits(id)
+    return request<VersionList>(`/api/documents/${id}/versions`)
+  },
+
+  version(id:string,versionId:string) {
+    return request<VersionDetail>(`/api/documents/${id}/versions/${versionId}`)
+  },
+
+  async restoreVersion(id:string,versionId:string,expectedRevision:number,expectedHash:string) {
+    await waitForEdits(id)
+    return request<{version:VersionInfo;safety:VersionInfo|null;document:Omit<PersistedDocument,'preserveImageIdentity'>}>(
+      `/api/documents/${id}/versions/${versionId}/restore`,{
+        method:'POST',body:JSON.stringify({expectedRevision,expectedHash})
+      })
   },
 
   createExport(id: string, expectedRevision: number) {
@@ -80,15 +118,15 @@ export const DocumentApi = {
   },
 
   saveImageEdit(documentId: string, state: ImageEditState, expectedRevision: number): Promise<PersistedImageEdit> {
-    return request<PersistedImageEdit>(`/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(state.occurrenceId)}/edits`, {
+    return trackEdit(documentId,request<PersistedImageEdit>(`/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(state.occurrenceId)}/edits`, {
       method: 'PUT', body: JSON.stringify({ expectedRevision, state }),
-    })
+    }))
   },
 
   resetImageEdit(documentId: string, occurrenceId: string, expectedRevision: number): Promise<PersistedImageEdit> {
-    return request<PersistedImageEdit>(
+    return trackEdit(documentId,request<PersistedImageEdit>(
       `/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(occurrenceId)}/edits?expectedRevision=${expectedRevision}`,
       { method: 'DELETE' },
-    )
+    ))
   },
 }

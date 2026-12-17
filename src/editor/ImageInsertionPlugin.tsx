@@ -1,3 +1,4 @@
+import { VersionHistory, type OnRestored } from './VersionHistory'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   $getSelection,
@@ -19,10 +20,11 @@ type Props = {
   uploadErrors: string[]
   onUploadError: (message: string) => void
   onUploadStart: () => void
+  onRestored: OnRestored
   children: React.ReactNode
 }
 
-export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErrors, onUploadError, onUploadStart, children }: Props) {
+export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErrors, onUploadError, onUploadStart, onRestored, children }: Props) {
   const [editor] = useLexicalComposerContext()
   const [uploadCount, setUploadCount] = useState(0)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -135,6 +137,8 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
             <button className="insert-image-button" onMouseDown={(event) => event.preventDefault()} onClick={openFilePicker} type="button">
               Insert image
             </button>
+            {documentId && document.revision && <VersionHistory id={documentId} revision={document.revision} dirty={isDirty}
+              failed={saveStatus==='error'} uploading={uploadCount>0} onRestored={onRestored} />}
             <button className="download-button" onClick={() => MarkdownService.downloadDocument(editor, document)} type="button">
               Download Markdown
             </button>

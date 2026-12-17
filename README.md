@@ -67,6 +67,23 @@ Annotations, blur regions and crop configurations are stored as structured data 
 
 This allows screenshots to be reopened and edited without losing their previous modifications.
 
+### Local version history
+
+Choose **Save Version** to create a checkpoint with an optional description of up to 160 characters. Wait for uploads and the normal autosave to finish. The existing 650 ms autosave saves working Markdown only. Saving identical content twice returns the latest checkpoint without adding another row. Screenshot-only changes count even when the Markdown revision stays the same.
+
+**Version History** opens a read-only timeline. The preview uses the saved Markdown, image order and screenshot compositor independently of the live editor. Select a version and confirm **Restore version** to replace the working document. If the current content is absent from history, Markframe adds a safety checkpoint first. Restoration always advances the working revision and appends an entry referring to its source. Earlier entries remain available. A conflict or failure rolls back the whole operation. Existing PDF jobs keep their own snapshots.
+
+| Operation | Endpoint | Behavior |
+| --- | --- | --- |
+| Checkpoint | `POST /api/documents/:id/versions` | Accepts `description` and `expectedRevision`. Returns 201 when created or 200 for an unchanged checkpoint. |
+| Timeline | `GET /api/documents/:id/versions` | Returns metadata newest first, the current match, document revision and content hash. |
+| Preview | `GET /api/documents/:id/versions/:versionId` | Returns one complete snapshot and sanitized preview HTML. |
+| Restore | `POST /api/documents/:id/versions/:versionId/restore` | Requires `expectedRevision`. The UI also sends `expectedHash` from the timeline to detect intervening image edits. Returns the new entry, optional safety checkpoint and restored document. |
+
+The SQLite `document_versions` table stores one schema-versioned JSON snapshot per entry, including full Markdown, title and ordered occurrence metadata. Original image files stay in local asset storage and are referenced by ID. There is no automatic version expiration. Storage grows with the text and edit metadata saved at each checkpoint. Keep both the database and the assets directory when moving or backing up the workspace.
+
+Run `npm run test:versions-browser` for an isolated Chromium check of autosave waiting, preview pixels, safety checkpoints, restoration, reload and continued editing.
+
 ### PDF downloads
 
 Select **Export PDF** once uploads and autosave finish. The toolbar shows the latest status and a **Download PDF** link when ready. Expand **Earlier exports** for other jobs. The editor stays usable while the request runs. A failed save keeps the draft local and prevents export. If another client changes the saved revision, the server rejects the request with HTTP 409. Preserve any unsaved work before reloading.

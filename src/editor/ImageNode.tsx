@@ -17,6 +17,8 @@ export class ImageNode extends DecoratorNode<ReactNode> {
       markdownSrc: serialized.markdownSrc ?? '',
       displayUrl: serialized.displayUrl ?? '',
       altText: serialized.altText ?? '',
+      width: serialized.width ?? null,
+      height: serialized.height ?? null,
     })
   }
 

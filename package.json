@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
     "dev:api": "tsx watch server/index.ts",
@@ -12,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/multipart": "10.1.10",
     "@lexical/code": "0.54.0",
     "@lexical/extension": "0.54.0",
     "@lexical/history": "0.54.0",
@@ -23,6 +26,7 @@
     "@lexical/table": "0.54.0",
     "better-sqlite3": "13.2.0",
     "fastify": "5.12.10",
+    "image-size": "2.4.0",
     "lexical": "0.54.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

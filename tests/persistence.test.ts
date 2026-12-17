@@ -36,7 +36,7 @@ beforeEach(async () => {
   storageDirectory = join(testDirectory, 'storage')
   database = openDatabase(join(storageDirectory, 'test.sqlite'))
   seedFixtures(database, fixtureDirectory, storageDirectory)
-  app = await createApp(database, storageDirectory, false)
+  app = await createApp(database, storageDirectory, false, 1_000_000)
 })
 
 afterEach(async () => {
@@ -86,6 +86,108 @@ describe('SQLite persistence foundation', () => {
     expect(asset.headers['content-type']).toMatch(/^image\/png/)
     expect(asset.rawPayload.byteLength).toBeGreaterThan(100)
     expect(document.json().images.every((image: { width: number; height: number }) => image.width > 0 && image.height > 0)).toBe(true)
+  })
+
+  it('uploads PNG and JPEG content with separate asset and occurrence identities', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const pngPath = join(fixtureDirectory, '01-sso-onboarding-guide/images/workspace-security-settings.png')
+    const jpegPath = join(fixtureDirectory, '02-webhook-delivery-runbook/images/incident-alert-timeline.jpg')
+    const png = await upload(document.id, 'security.png', readFileSync(pngPath), 'image/png')
+    const sameImage = await upload(document.id, 'renamed.jpg', readFileSync(pngPath), 'image/jpeg')
+    const jpeg = await upload(document.id, 'timeline.jpg', readFileSync(jpegPath), 'image/jpeg')
+
+    expect(png.statusCode).toBe(201)
+    expect(png.json()).toMatchObject({ mimeType: 'image/png', width: 2560, height: 1560 })
+    expect(sameImage.statusCode).toBe(201)
+    expect(sameImage.json().assetId).not.toBe(png.json().assetId)
+    expect(sameImage.json().occurrenceId).not.toBe(png.json().occurrenceId)
+    expect(jpeg.statusCode).toBe(201)
+    expect(jpeg.json().mimeType).toBe('image/jpeg')
+    expect(jpeg.json().markdownSrc).toBe(`./images/${jpeg.json().assetId}.jpg`)
+    expect(jpeg.json().displayUrl).toBe(`/api/assets/${jpeg.json().assetId}`)
+    const served = await app.inject({ method: 'GET', url: jpeg.json().displayUrl })
+    expect(served.statusCode).toBe(200)
+    expect(served.rawPayload).toEqual(readFileSync(jpegPath))
+  })
+
+  it('rejects unsupported and invalid image contents without storing them', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const before = database.prepare('SELECT COUNT(*) AS count FROM image_assets').get()
+    const invalid = await upload(document.id, 'fake.png', Buffer.from('not an image'), 'image/png')
+    expect(invalid.statusCode).toBe(415)
+    expect(invalid.json().error.code).toBe('invalid_image_content')
+    const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
+    const unsupported = await upload(document.id, 'pixel.gif', gif, 'image/png')
+    expect(unsupported.statusCode).toBe(415)
+    expect(unsupported.json().error.code).toBe('unsupported_image_type')
+    expect(database.prepare('SELECT COUNT(*) AS count FROM image_assets').get()).toEqual(before)
+  })
+
+  it('enforces the configured file size and cleans files after database failure', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const png = readFileSync(join(fixtureDirectory, '01-sso-onboarding-guide/images/workspace-security-settings.png'))
+    const oversized = await upload(document.id, 'large.png', Buffer.concat([png, Buffer.alloc(1_000_001)]), 'image/png')
+    expect(oversized.statusCode).toBe(413)
+    expect(oversized.json().error.code).toBe('image_too_large')
+
+    const beforeFiles = readdirSync(join(storageDirectory, 'assets')).length
+    database.exec(`CREATE TRIGGER fail_runtime_asset BEFORE INSERT ON image_assets
+      WHEN NEW.fixture_key IS NULL BEGIN SELECT RAISE(ABORT, 'forced test failure'); END`)
+    const failed = await upload(document.id, 'cleanup.png', png, 'image/png')
+    expect(failed.statusCode).toBe(500)
+    expect(failed.json().error.code).toBe('asset_persistence_error')
+    expect(readdirSync(join(storageDirectory, 'assets'))).toHaveLength(beforeFiles)
+  })
+
+  it('keeps an uploaded image after closing and reopening the backend', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const png = readFileSync(join(fixtureDirectory, '01-sso-onboarding-guide/images/workspace-security-settings.png'))
+    const uploadResult = await upload(document.id, 'persist.png', png, 'image/png')
+    const uploaded = uploadResult.json() as { assetId: string; occurrenceId: string; displayUrl: string }
+    const current = (await app.inject({ method: 'GET', url: `/api/documents/${document.id}` })).json()
+    const markdown = `${current.markdown}\n\n![Persisted image](./images/${uploaded.assetId}.png "markframe-occurrence:${uploaded.occurrenceId}")`
+    const saved = await app.inject({ method: 'PUT', url: `/api/documents/${document.id}`, payload: { expectedRevision: 1, markdown } })
+    expect(saved.statusCode).toBe(200)
+    await app.close()
+    database.close()
+    database = openDatabase(join(storageDirectory, 'test.sqlite'))
+    app = await createApp(database, storageDirectory, false, 1_000_000)
+
+    const restored = await app.inject({ method: 'GET', url: uploaded.displayUrl })
+    expect(restored.statusCode).toBe(200)
+    expect(restored.rawPayload).toEqual(png)
+    const restoredDocument = (await app.inject({ method: 'GET', url: `/api/documents/${document.id}` })).json()
+    expect(restoredDocument.markdown).toContain(`markframe-occurrence:${uploaded.occurrenceId}`)
+    expect(restoredDocument.images).toEqual(expect.arrayContaining([expect.objectContaining({ id: uploaded.occurrenceId, assetId: uploaded.assetId })]))
+    const runtimeDocument = { ...restoredDocument, preserveImageIdentity: true }
+    const editor = buildEditorFromExtensions(createEditorExtension(runtimeDocument))
+    await MarkdownService.importDocument(editor, runtimeDocument)
+    expect(editor.getEditorState().read(() => $getRoot().getChildren().some((node) => node.getTextContent().includes('Persisted image')), { editor })).toBe(true)
+  })
+
+  it('retains an image occurrence across undo and redo saves', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const png = readFileSync(join(fixtureDirectory, '01-sso-onboarding-guide/images/workspace-security-settings.png'))
+    const uploaded = (await upload(document.id, 'undo-redo.png', png, 'image/png')).json() as {
+      assetId: string; occurrenceId: string; markdownSrc: string
+    }
+    const initial = (await app.inject({ method: 'GET', url: `/api/documents/${document.id}` })).json()
+
+    const undone = await app.inject({
+      method: 'PUT', url: `/api/documents/${document.id}`,
+      payload: { expectedRevision: initial.revision, markdown: initial.markdown },
+    })
+    expect(undone.statusCode).toBe(200)
+    expect(undone.json().images).toEqual(expect.arrayContaining([expect.objectContaining({ id: uploaded.occurrenceId })]))
+
+    const redoneMarkdown = `${initial.markdown}\n\n![Pasted image](${uploaded.markdownSrc} "markframe-occurrence:${uploaded.occurrenceId}")`
+    const redone = await app.inject({
+      method: 'PUT', url: `/api/documents/${document.id}`,
+      payload: { expectedRevision: undone.json().revision, markdown: redoneMarkdown },
+    })
+    expect(redone.statusCode).toBe(200)
+    expect(redone.json().markdown).toContain(`markframe-occurrence:${uploaded.occurrenceId}`)
+    expect(redone.json().images).toEqual(expect.arrayContaining([expect.objectContaining({ assetId: uploaded.assetId })]))
   })
 
   it('persists Markdown per document and rejects stale revisions', async () => {
@@ -156,3 +258,18 @@ describe('SQLite persistence foundation', () => {
     expect(statSync(fixtureDirectory).isDirectory()).toBe(true)
   })
 })
+
+async function upload(documentId: string, filename: string, content: Buffer, mimeType: string) {
+  const boundary = `markframe-${randomUUID()}`
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="${filename}"\r\nContent-Type: ${mimeType}\r\n\r\n`),
+    content,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ])
+  return app.inject({
+    method: 'POST',
+    url: `/api/documents/${documentId}/assets`,
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    payload: body,
+  })
+}

@@ -8,13 +8,14 @@ import { RichTextExtension } from '@lexical/rich-text'
 import { configExtension, defineExtension } from 'lexical'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { ImageNode } from './ImageNode'
+import { ImageUploadPlaceholderNode } from './ImageUploadPlaceholderNode'
 import { TaskCheckboxNode } from './TaskCheckboxNode'
 import { MarkdownService } from '../services/MarkdownService'
 
 export function createEditorExtension(document: MarkdownDocument) {
   return defineExtension({
     name: `markframe/editor/${document.key}`,
-    nodes: [ImageNode, TaskCheckboxNode],
+    nodes: [ImageNode, ImageUploadPlaceholderNode, TaskCheckboxNode],
     dependencies: [
       MdastCommonMarkExtension,
       MdastGfmExtension,

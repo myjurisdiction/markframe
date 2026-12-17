@@ -9,6 +9,7 @@ export default function App() {
   const [documents, setDocuments] = useState<PersistedDocument[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saveStatuses, setSaveStatuses] = useState<Record<string, SaveStatus>>({})
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string[]>>({})
   const [selectedId, setSelectedId] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -90,6 +91,19 @@ export default function App() {
     setSaveStatuses((current) => ({ ...current, [id]: 'saving' }))
   }, [documents])
 
+  const reportUploadError = useCallback((id: string, message: string) => {
+    setUploadErrors((current) => ({ ...current, [id]: [...(current[id] ?? []).slice(-2), message] }))
+  }, [])
+
+  const clearUploadErrors = useCallback((id: string) => {
+    setUploadErrors((current) => {
+      if (!current[id]) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }, [])
+
   const statusLabel = selectedIsDirty
     ? saveStatuses[selectedId] === 'error' ? 'Save failed · draft retained' : 'Saving changes…'
     : saveStatuses[selectedId] === 'saved' ? 'All changes saved' : 'Saved'
@@ -158,6 +172,9 @@ export default function App() {
                   markdown={selectedMarkdown}
                   isDirty={selectedIsDirty}
                   saveStatus={saveStatuses[selectedId] ?? 'saved'}
+                  uploadErrors={uploadErrors[selectedId] ?? []}
+                  onUploadError={(message) => reportUploadError(selectedId, message)}
+                  onUploadStart={() => clearUploadErrors(selectedId)}
                   onMarkdownChange={(markdown) => updateMarkdown(selectedDocument.id, markdown)}
                 />
               </section>

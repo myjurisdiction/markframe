@@ -4,6 +4,7 @@ import { ContentEditable } from '@lexical/react/LexicalContentEditable'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { MarkdownService } from '../services/MarkdownService'
+import { ImageInsertionPlugin } from './ImageInsertionPlugin'
 import { createEditorExtension } from './editorExtensions'
 
 function MarkdownLoader({
@@ -40,33 +41,23 @@ function MarkdownLoader({
   return error ? <p className="editor-error" role="alert">{error}</p> : null
 }
 
-function EditorToolbar({ document, isDirty, saveStatus }: { document: MarkdownDocument; isDirty: boolean; saveStatus: 'saved' | 'saving' | 'error' }) {
-  const [editor] = useLexicalComposerContext()
-
-  return (
-    <div className="editor-toolbar" aria-label="Markdown editor actions">
-      <div className="editor-status" role="status">
-        <span>{saveStatus === 'error' ? 'Save failed · local draft retained' : isDirty || saveStatus === 'saving' ? 'Saving changes…' : 'All changes saved'}</span>
-        <span>{document.images.length} inline images</span>
-      </div>
-      <button className="download-button" onClick={() => MarkdownService.downloadDocument(editor, document)} type="button">
-        Download Markdown
-      </button>
-    </div>
-  )
-}
-
 export function MarkdownEditor({
   document,
   markdown,
   isDirty,
   saveStatus,
+  uploadErrors,
+  onUploadError,
+  onUploadStart,
   onMarkdownChange,
 }: {
   document: MarkdownDocument
   markdown: string
   isDirty: boolean
   saveStatus: 'saved' | 'saving' | 'error'
+  uploadErrors: string[]
+  onUploadError: (message: string) => void
+  onUploadStart: () => void
   onMarkdownChange: (markdown: string) => void
 }) {
   const documentKey = document.id ?? document.key
@@ -74,10 +65,16 @@ export function MarkdownEditor({
 
   return (
     <LexicalExtensionComposer extension={extension} contentEditable={null}>
-      <div className="editor-frame">
-        <EditorToolbar document={document} isDirty={isDirty} saveStatus={saveStatus} />
+      <ImageInsertionPlugin
+        document={document}
+        isDirty={isDirty}
+        saveStatus={saveStatus}
+        uploadErrors={uploadErrors}
+        onUploadError={onUploadError}
+        onUploadStart={onUploadStart}
+      >
         <ContentEditable className="editor-content" aria-label={`${document.title} editor`} />
-      </div>
+      </ImageInsertionPlugin>
       <MarkdownLoader document={document} markdown={markdown} onMarkdownChange={onMarkdownChange} />
     </LexicalExtensionComposer>
   )

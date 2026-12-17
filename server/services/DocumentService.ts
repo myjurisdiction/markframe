@@ -76,9 +76,9 @@ export class DocumentService {
       }
       const updateOccurrence = this.db.prepare('UPDATE document_image_occurrences SET alt_text = ? WHERE id = ? AND document_id = ?')
       for (const occurrence of updates) updateOccurrence.run(occurrence.altText, occurrence.id, id)
-      const removed = current.images.filter((image) => !seen.has(image.id))
-      const deleteOccurrence = this.db.prepare('DELETE FROM document_image_occurrences WHERE id = ? AND document_id = ?')
-      for (const occurrence of removed) deleteOccurrence.run(occurrence.id, id)
+      // Keep occurrence identities when an image is temporarily absent from
+      // Markdown. Lexical undo/redo can restore that reference later, and the
+      // same identity must still validate on the next save.
     })
     transaction()
     return this.get(id)

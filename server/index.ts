@@ -4,10 +4,12 @@ import { createApp } from './app'
 import { seedFixtures } from './services/FixtureSeeder'
 
 const storageDirectory = resolve(process.env.MARKFRAME_STORAGE_DIR ?? 'storage')
+const maxUploadBytes = Number(process.env.MARKFRAME_MAX_IMAGE_UPLOAD_BYTES ?? 15 * 1024 * 1024)
+if (!Number.isSafeInteger(maxUploadBytes) || maxUploadBytes < 1) throw new Error('MARKFRAME_MAX_IMAGE_UPLOAD_BYTES must be a positive safe integer.')
 const database = openDatabase(resolve(storageDirectory, 'markframe.sqlite'))
 seedFixtures(database, resolve('fixtures/markdown-editor-samples'), storageDirectory)
 
-const app = await createApp(database, storageDirectory)
+const app = await createApp(database, storageDirectory, true, maxUploadBytes)
 
 const port = Number(process.env.PORT ?? 3001)
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' })

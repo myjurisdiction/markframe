@@ -1,8 +1,9 @@
 import { $convertFromMarkdownString, $convertToMarkdownString, MdastExtension, type MdastExportRule, type MdastImportRule } from '@lexical/mdast'
-import { $getRoot, configExtension, type EditorState, type LexicalEditor } from 'lexical'
+import { $getRoot, configExtension, HISTORY_MERGE_TAG, type EditorState, type LexicalEditor } from 'lexical'
 import { $isListItemNode } from '@lexical/list'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { ImageNode, $isImageNode } from '../editor/ImageNode'
+import { $isImageUploadPlaceholderNode } from '../editor/ImageUploadPlaceholderNode'
 import { $createTaskCheckboxNode } from '../editor/TaskCheckboxNode'
 
 const importedImageIds = new WeakMap<MarkdownDocument, Set<string>>()
@@ -53,10 +54,14 @@ function createMarkdownExtension(document: MarkdownDocument) {
       }
     },
   }
+  const placeholderExportRule: MdastExportRule = {
+    type: 'image-upload-placeholder',
+    $export: (node) => $isImageUploadPlaceholderNode(node) ? [] : null,
+  }
 
   return configExtension(MdastExtension, {
     importRules: [imageImportRule, taskItemImportRule],
-    exportRules: [taskCheckboxExportRule, imageExportRule],
+    exportRules: [taskCheckboxExportRule, imageExportRule, placeholderExportRule],
   })
 }
 
@@ -76,7 +81,7 @@ export const MarkdownService = {
           if ($getRoot().getChildrenSize() === 0 && markdown.trim()) {
             throw new Error(`Markdown import produced no content for ${document.key}`)
           }
-        }, { discrete: true, onUpdate: resolve })
+        }, { discrete: true, tag: HISTORY_MERGE_TAG, onUpdate: resolve })
       } catch (error) {
         reject(error)
       }

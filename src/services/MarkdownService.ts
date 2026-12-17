@@ -26,7 +26,7 @@ function createMarkdownExtension(document: MarkdownDocument) {
         throw new Error(`Unresolved Markdown image reference "${node.url}" in ${document.key}`)
       }
       usedImageIds.add(image.id)
-      return new ImageNode(image)
+      return new ImageNode({ ...image, documentId: document.id })
     },
   }
   const taskItemImportRule: MdastImportRule = {

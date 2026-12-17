@@ -190,6 +190,64 @@ describe('SQLite persistence foundation', () => {
     expect(redone.json().images).toEqual(expect.arrayContaining([expect.objectContaining({ assetId: uploaded.assetId })]))
   })
 
+  it('persists occurrence-scoped screenshot edits and rejects invalid geometry', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents[0] as { id: string }
+    const source = (await app.inject({ method: 'GET', url: `/api/documents/${document.id}` })).json()
+    const image = source.images[0] as { id: string; assetId: string; width: number; height: number }
+    const state = {
+      schemaVersion: 1,
+      occurrenceId: image.id,
+      assetId: image.assetId,
+      originalWidth: image.width,
+      originalHeight: image.height,
+      crop: { x: 1, y: 2, width: image.width - 2, height: image.height - 4 },
+      annotations: [{
+        id: randomUUID(), type: 'rectangle', geometry: { x: 12, y: 16, width: 80, height: 40 },
+        style: { strokeColor: '#ff0000', strokeWidth: 3, fillColor: null },
+      }],
+    }
+    const url = `/api/documents/${document.id}/images/${image.id}/edits`
+    const secondOccurrenceId = randomUUID()
+    database.prepare(`INSERT INTO document_image_occurrences (id, document_id, asset_id, markdown_src, alt_text)
+      VALUES (?, ?, ?, ?, ?)`).run(secondOccurrenceId, document.id, image.assetId, source.images[0].markdownSrc, 'Independent occurrence')
+    const secondUrl = `/api/documents/${document.id}/images/${secondOccurrenceId}/edits`
+    const baseline = await app.inject({ method: 'GET', url })
+    expect(baseline.statusCode).toBe(200)
+    expect(baseline.json()).toMatchObject({ revision: 0, crop: null, annotations: [] })
+
+    const saved = await app.inject({ method: 'PUT', url, payload: { expectedRevision: 0, state } })
+    expect(saved.statusCode).toBe(200)
+    expect(saved.json()).toMatchObject({ ...state, revision: 1 })
+    const secondState = { ...state, occurrenceId: secondOccurrenceId, crop: null, annotations: [] }
+    const independent = await app.inject({ method: 'PUT', url: secondUrl, payload: { expectedRevision: 0, state: secondState } })
+    expect(independent.statusCode).toBe(200)
+    expect((await app.inject({ method: 'GET', url: secondUrl })).json()).toMatchObject({ occurrenceId: secondOccurrenceId, revision: 1, crop: null, annotations: [] })
+    const conflict = await app.inject({ method: 'PUT', url, payload: { expectedRevision: 0, state } })
+    expect(conflict.statusCode).toBe(409)
+    const invalid = await app.inject({
+      method: 'PUT', url, payload: { expectedRevision: 1, state: { ...state, crop: { x: -1, y: 0, width: 20, height: 20 } } },
+    })
+    expect(invalid.statusCode).toBe(400)
+    const invalidAnnotation = await app.inject({
+      method: 'PUT', url, payload: { expectedRevision: 1, state: { ...state, annotations: [{ ...state.annotations[0], type: 'star' }] } },
+    })
+    expect(invalidAnnotation.statusCode).toBe(400)
+    expect((await app.inject({ method: 'GET', url: `/api/documents/${document.id}/images/${randomUUID()}/edits` })).statusCode).toBe(404)
+
+    const originalAsset = (await app.inject({ method: 'GET', url: source.images[0].displayUrl })).rawPayload
+    await app.close()
+    database.close()
+    database = openDatabase(join(storageDirectory, 'test.sqlite'))
+    app = await createApp(database, storageDirectory, false, 1_000_000)
+    const restored = await app.inject({ method: 'GET', url })
+    expect(restored.json()).toMatchObject({ ...state, revision: 1 })
+    expect((await app.inject({ method: 'GET', url: source.images[0].displayUrl })).rawPayload).toEqual(originalAsset)
+    const reset = await app.inject({ method: 'DELETE', url: `${url}?expectedRevision=1` })
+    expect(reset.statusCode).toBe(200)
+    expect(reset.json()).toMatchObject({ revision: 2, crop: null, annotations: [] })
+    expect((await app.inject({ method: 'PUT', url, payload: { expectedRevision: 1, state } })).statusCode).toBe(409)
+  })
+
   it('persists Markdown per document and rejects stale revisions', async () => {
     const list = (await app.inject({ method: 'GET', url: '/api/documents' })).json().documents
     const [first, second] = list as Array<{ id: string }>

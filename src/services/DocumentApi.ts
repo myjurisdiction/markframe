@@ -1,4 +1,5 @@
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
+import type { ImageEditState, PersistedImageEdit } from '../../shared/imageEdits'
 
 export type PersistedDocument = MarkdownDocument & {
   id: string
@@ -61,5 +62,22 @@ export const DocumentApi = {
     return request<void>(`/api/documents/${encodeURIComponent(documentId)}/occurrences/${encodeURIComponent(occurrenceId)}`, {
       method: 'DELETE',
     })
+  },
+
+  getImageEdit(documentId: string, occurrenceId: string): Promise<PersistedImageEdit> {
+    return request<PersistedImageEdit>(`/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(occurrenceId)}/edits`)
+  },
+
+  saveImageEdit(documentId: string, state: ImageEditState, expectedRevision: number): Promise<PersistedImageEdit> {
+    return request<PersistedImageEdit>(`/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(state.occurrenceId)}/edits`, {
+      method: 'PUT', body: JSON.stringify({ expectedRevision, state }),
+    })
+  },
+
+  resetImageEdit(documentId: string, occurrenceId: string, expectedRevision: number): Promise<PersistedImageEdit> {
+    return request<PersistedImageEdit>(
+      `/api/documents/${encodeURIComponent(documentId)}/images/${encodeURIComponent(occurrenceId)}/edits?expectedRevision=${expectedRevision}`,
+      { method: 'DELETE' },
+    )
   },
 }

@@ -3,6 +3,7 @@ import multipart from '@fastify/multipart'
 import { registerApiRoutes } from './routes/api'
 import { ApiError, DocumentService } from './services/DocumentService'
 import { AssetService } from './services/AssetService'
+import { ImageEditService } from './services/ImageEditService'
 import type Database from 'better-sqlite3'
 
 export async function createApp(database: Database.Database, storageDirectory: string, logger = true, maxUploadBytes = 15 * 1024 * 1024) {
@@ -16,6 +17,12 @@ export async function createApp(database: Database.Database, storageDirectory: s
     if (statusCode >= 500) app.log.error(error)
     return reply.status(statusCode).send({ error: { code, message: apiError?.message ?? (validationError ? 'Request validation failed.' : 'An internal error occurred.') } })
   })
-  await registerApiRoutes(app, new DocumentService(database), new AssetService(database, storageDirectory), maxUploadBytes)
+  await registerApiRoutes(
+    app,
+    new DocumentService(database),
+    new AssetService(database, storageDirectory),
+    new ImageEditService(database),
+    maxUploadBytes,
+  )
   return app
 }

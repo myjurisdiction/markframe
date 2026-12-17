@@ -84,7 +84,7 @@ describe('Lexical fixture import', () => {
     const imageMarkups = nodes.filter((node) => node.imageMarkup).map((node) =>
       (node.imageMarkup ?? '').replace(/<link[^>]*\/>/g, ''))
     expect(imageMarkups).toEqual(document.images.map((image) =>
-      `<img class="editor-image" src="${image.displayUrl}" alt="${image.altText}" data-markdown-src="${image.markdownSrc}"/>`))
+      `<img alt="${image.altText}" aria-label="Edit screenshot: ${image.altText || 'image'}" class="editor-image screenshot-editable-image" data-markdown-src="${image.markdownSrc}" role="button" src="${image.displayUrl}"/>`))
     expect(nodes.filter((node) => node.image).map((node) => node.imageParentType)).toEqual(
       document.images.map(() => 'paragraph'),
     )

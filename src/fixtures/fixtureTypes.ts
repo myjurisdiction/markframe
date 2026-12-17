@@ -9,6 +9,7 @@ export interface ImageReference {
 export interface DocumentImage extends ImageReference {
   id: string
   assetId: string
+  documentId?: string
 }
 
 export type MarkdownDocument = {

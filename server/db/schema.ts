@@ -29,4 +29,14 @@ CREATE TABLE IF NOT EXISTS document_image_occurrences (
   UNIQUE(document_id, id)
 );
 CREATE INDEX IF NOT EXISTS occurrences_by_document ON document_image_occurrences(document_id);
+CREATE TABLE IF NOT EXISTS screenshot_edits (
+  occurrence_id TEXT PRIMARY KEY REFERENCES document_image_occurrences(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  asset_id TEXT NOT NULL REFERENCES image_assets(id),
+  schema_version INTEGER NOT NULL,
+  revision INTEGER NOT NULL,
+  state_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS screenshot_edits_by_document ON screenshot_edits(document_id);
 `;

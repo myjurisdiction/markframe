@@ -25,6 +25,7 @@
     "@lexical/rich-text": "0.54.0",
     "@lexical/table": "0.54.0",
     "better-sqlite3": "13.2.0",
+    "fabric": "7.4.0",
     "fastify": "5.12.10",
     "image-size": "2.4.0",
     "lexical": "0.54.0",

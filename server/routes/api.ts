@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { ApiError, DocumentService } from "../services/DocumentService";
 import { AssetService } from "../services/AssetService";
+import { ImageEditService } from "../services/ImageEditService";
 
 const idPattern =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
@@ -11,6 +12,7 @@ export async function registerApiRoutes(
   app: FastifyInstance,
   service: DocumentService,
   assets: AssetService,
+  imageEdits: ImageEditService,
   maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES,
 ) {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -28,6 +30,87 @@ export async function registerApiRoutes(
       },
     },
     async (request) => service.get(request.params.id),
+  );
+  app.get<{ Params: { id: string; occurrenceId: string } }>(
+    "/api/documents/:id/images/:occurrenceId/edits",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id", "occurrenceId"],
+          properties: {
+            id: { type: "string", pattern: idPattern },
+            occurrenceId: { type: "string", pattern: idPattern },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) => imageEdits.get(request.params.id, request.params.occurrenceId),
+  );
+  app.put<{
+    Params: { id: string; occurrenceId: string };
+    Body: { expectedRevision: number; state: unknown };
+  }>(
+    "/api/documents/:id/images/:occurrenceId/edits",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id", "occurrenceId"],
+          properties: {
+            id: { type: "string", pattern: idPattern },
+            occurrenceId: { type: "string", pattern: idPattern },
+          },
+          additionalProperties: false,
+        },
+        body: {
+          type: "object",
+          required: ["expectedRevision", "state"],
+          properties: {
+            expectedRevision: { type: "integer", minimum: 0 },
+            state: { type: "object" },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) => imageEdits.save(
+      request.params.id,
+      request.params.occurrenceId,
+      request.body.expectedRevision,
+      request.body.state,
+    ),
+  );
+  app.delete<{
+    Params: { id: string; occurrenceId: string };
+    Querystring: { expectedRevision: number };
+  }>(
+    "/api/documents/:id/images/:occurrenceId/edits",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id", "occurrenceId"],
+          properties: {
+            id: { type: "string", pattern: idPattern },
+            occurrenceId: { type: "string", pattern: idPattern },
+          },
+          additionalProperties: false,
+        },
+        querystring: {
+          type: "object",
+          required: ["expectedRevision"],
+          properties: { expectedRevision: { type: "integer", minimum: 0 } },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) => imageEdits.reset(
+      request.params.id,
+      request.params.occurrenceId,
+      request.query.expectedRevision,
+    ),
   );
   app.put<{
     Params: { id: string };

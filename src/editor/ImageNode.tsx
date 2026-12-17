@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { $applyNodeReplacement, DecoratorNode, type DOMExportOutput, type EditorConfig, type LexicalNode, type NodeKey, type SerializedLexicalNode } from 'lexical'
 import type { DocumentImage } from '../fixtures/fixtureTypes'
+import { ImageNodeView } from './ImageNodeView'
 
 export type SerializedImageNode = SerializedLexicalNode & DocumentImage & { type: 'image'; version: 1 }
 type SerializedImageImport = Omit<SerializedLexicalNode, 'version'> & Partial<DocumentImage> & { version?: number }
@@ -42,7 +43,7 @@ export class ImageNode extends DecoratorNode<ReactNode> {
   isInline(): true { return true }
   getTextContent(): string { return this.__image.altText }
   decorate(): ReactNode {
-    return <img className="editor-image" src={this.__image.displayUrl} alt={this.__image.altText} data-markdown-src={this.__image.markdownSrc} width={this.__image.width ?? undefined} height={this.__image.height ?? undefined} />
+    return <ImageNodeView image={this.__image} />
   }
   getImage(): DocumentImage { return this.__image }
 }

@@ -64,7 +64,7 @@ export async function insertImageFiles(
       editor.update(() => {
         const placeholder = $getNodeByKey(key)
         if (!$isImageUploadPlaceholderNode(placeholder)) return
-        placeholder.replace($createImageNode(image))
+        placeholder.replace($createImageNode({ ...image, documentId }))
         replaced = true
       }, { discrete: true, tag: HISTORY_MERGE_TAG })
       if (!replaced) await discardOccurrence(documentId, image.occurrenceId)

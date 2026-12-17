@@ -6,6 +6,7 @@ import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { MarkdownService } from '../services/MarkdownService'
 import { ImageInsertionPlugin } from './ImageInsertionPlugin'
 import { createEditorExtension } from './editorExtensions'
+import { ScreenshotEditorPlugin } from '../screenshot/ScreenshotEditorPlugin'
 
 function MarkdownLoader({
   document,
@@ -75,6 +76,7 @@ export function MarkdownEditor({
       >
         <ContentEditable className="editor-content" aria-label={`${document.title} editor`} />
       </ImageInsertionPlugin>
+      <ScreenshotEditorPlugin document={document} />
       <MarkdownLoader document={document} markdown={markdown} onMarkdownChange={onMarkdownChange} />
     </LexicalExtensionComposer>
   )

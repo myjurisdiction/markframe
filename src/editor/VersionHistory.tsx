@@ -272,7 +272,8 @@ export function VersionHistory({ id, revision, dirty, failed, uploading, onResto
               </div>
               <footer>
                 <span>
-                  {history.currentVersionId ? 'Read-only preview' : 'Current changes are not yet in history.'}
+                  {detail && `Version ${detail.version.number} · Read only`}
+                  {!history.currentVersionId && ' · Current changes will be preserved.'}
                 </span>
                 <button
                   type="button"

@@ -1,3 +1,5 @@
+import { parseMarkdown } from './parseMarkdown'
+import type { Nodes } from 'mdast'
 import type Database from 'better-sqlite3'
 
 import type { ImageOccurrence } from '../../shared/versions'
@@ -49,17 +51,24 @@ export class DocumentService {
 
   save(id: string, expectedRevision: number, markdown: string): DocumentRecord {
     const current = this.get(id)
-    const references = [...markdown.matchAll(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g)]
     const seen = new Set<string>()
     const updates: Array<{ id: string; altText: string }> = []
-    for (const match of references) {
-      const occurrenceId = match[3]?.match(/markframe-occurrence:([0-9a-f-]{36})/i)?.[1]
-      if (!occurrenceId || seen.has(occurrenceId)) throw new ApiError(400, 'invalid_image_reference', 'Markdown contains an image without a valid occurrence identity.')
-      const existing = current.images.find((image) => image.id === occurrenceId)
-      if (!existing || existing.markdownSrc !== match[2]) throw new ApiError(400, 'invalid_image_reference', 'Markdown image reference does not match a document asset.')
-      seen.add(occurrenceId)
-      updates.push({ id: occurrenceId, altText: match[1] })
+    const images = new Map(current.images.map(image => [image.id, image]))
+    // Inspect only real image nodes. Fenced examples and escaped syntax are text.
+    function visit(node: Nodes) {
+      if (node.type === 'imageReference') {
+        throw new ApiError(400, 'invalid_image_reference', 'Insert images through the editor to preserve their identity.')
+      }
+      if (node.type === 'image') {
+        const occurrenceId = node.title?.match(/markframe-occurrence:([0-9a-f-]{36})/i)?.[1]
+        if (!occurrenceId || seen.has(occurrenceId)) throw new ApiError(400, 'invalid_image_reference', 'Markdown contains an image without a valid occurrence identity.')
+        if (images.get(occurrenceId)?.markdownSrc !== node.url) throw new ApiError(400, 'invalid_image_reference', 'Markdown image reference does not match a document asset.')
+        seen.add(occurrenceId)
+        updates.push({ id: occurrenceId, altText: node.alt ?? '' })
+      }
+      if ('children' in node) node.children.forEach(visit)
     }
+    if (markdown.includes('![')) visit(parseMarkdown(markdown))
     const now = new Date().toISOString()
     const transaction = this.db.transaction(() => {
       const result = this.db.prepare(`UPDATE documents SET markdown = ?, revision = revision + 1, updated_at = ?

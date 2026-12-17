@@ -124,7 +124,9 @@ export class PdfExportService {
     } finally {
       browser.off('disconnected', disconnected)
       signal.removeEventListener('abort', cancel)
-      await context.close().catch(() => {})
+      await context.close().catch(error => {
+        if (browser.isConnected()) console.error('Could not close the export context', error)
+      })
     }
   }
 }

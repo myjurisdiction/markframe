@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -268,4 +268,25 @@ it('finishes active work on graceful shutdown and leaves waiting work for restar
   await start(render, { concurrency: 1 })
   expect((await finished(second)).status).toBe('completed')
   expect(render).toHaveBeenCalledTimes(2)
+})
+
+it('reports missing completed output without exposing storage paths', async () => {
+  await start(async () => bytes)
+  const job = await finished((await submit()).json().id)
+  expect(job.downloadAvailable).toBe(true)
+  rmSync(join(storage, 'exports', job.id + '.pdf'))
+  expect((await status(job.id)).downloadAvailable).toBe(false)
+  const response = await download(job.id)
+  expect(response.statusCode).toBe(410)
+  expect(response.body).not.toContain(storage)
+})
+
+it('refuses to stream a symlink substituted for a completed export', async () => {
+  await start(async () => bytes)
+  const job = await finished((await submit()).json().id)
+  const file = join(storage, 'exports', job.id + '.pdf')
+  rmSync(file)
+  symlinkSync(join(storage, 'db.sqlite'), file)
+  expect((await status(job.id)).downloadAvailable).toBe(false)
+  expect((await download(job.id)).statusCode).toBe(410)
 })

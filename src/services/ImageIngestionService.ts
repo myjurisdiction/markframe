@@ -115,7 +115,7 @@ function prepareFiles(inputFiles: File[]): { files: PreparedFile[]; errors: stri
 async function discardOccurrence(documentId: string, occurrenceId: string): Promise<void> {
   try {
     await DocumentApi.discardUnreferencedOccurrence(documentId, occurrenceId)
-  } catch {
-    // A concurrent Markdown save may already have removed the unreferenced occurrence.
+  } catch (error) {
+    console.warn('Could not discard the cancelled image occurrence.', error)
   }
 }

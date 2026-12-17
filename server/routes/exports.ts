@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import type { FastifyInstance } from 'fastify'
 import type { ExportJobService } from '../exports/ExportJobService'
@@ -44,7 +45,9 @@ export function registerExportRoutes(app: FastifyInstance, jobs: ExportJobServic
     const job = jobs.get(request.params.id)
     if (job.status !== 'completed')
       throw new ApiError(409, 'export_unavailable', job.errorMessage ?? 'The PDF is still being prepared.')
-    const file = await open(jobs.path(job.id), 'r').catch(() => {
+    if (!job.downloadAvailable)
+      throw new ApiError(410, 'output_missing', 'The PDF is unavailable. Export the document again.')
+    const file = await open(jobs.path(job.id), constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => {
       throw new ApiError(410, 'output_missing', 'The PDF is unavailable. Export the document again.')
     })
     return reply

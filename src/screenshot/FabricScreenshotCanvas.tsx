@@ -125,7 +125,9 @@ export function FabricScreenshotCanvas({ sourceUrl, state, tool, color, strokeWi
         canvas.remove(object)
         object.dispose()
       }
-      canvas.selection = tool === 'select'
+      // Metadata represents individual objects, not transformed groups.
+      canvas.selection = false
+      canvas.selectionKey = null
       if (canvas.width !== width || canvas.height !== height) canvas.setDimensions({ width, height })
       originalImage.set({ scaleX: width / originalImage.width, scaleY: height / originalImage.height })
       originalImage.setCoords()
@@ -146,6 +148,8 @@ export function FabricScreenshotCanvas({ sourceUrl, state, tool, color, strokeWi
           markframeId: annotation.id,
           ...(annotation.type === 'arrow' ? { markframeBaseFlipX: annotation.flipX, markframeBaseFlipY: annotation.flipY } : {}),
         })
+        if (object instanceof fabric.Textbox) object.hiddenTextareaContainer = canvas.wrapperEl
+        object.setControlsVisibility({ mtr: false })
         canvas.add(object)
         if (annotation.id === selectedIdRef.current) canvas.setActiveObject(object)
         if (annotation.id === pendingTextEditId.current && object instanceof fabric.Textbox) createdTextObject = object
@@ -184,7 +188,11 @@ export function FabricScreenshotCanvas({ sourceUrl, state, tool, color, strokeWi
           const point = displayToOriginal(scenePoint, scale, viewport)
           const annotation: ImageAnnotation = {
             id: crypto.randomUUID(), type: 'text',
-            geometry: { x: clamp(point.x, 0, state.originalWidth - 24), y: clamp(point.y, 0, state.originalHeight - 24), width: Math.min(260, state.originalWidth), height: 70 },
+            geometry: fitCrop({
+              x: Math.min(point.x, state.originalWidth - 260),
+              y: Math.min(point.y, state.originalHeight - 70),
+              width: 260, height: 70,
+            }, state.originalWidth, state.originalHeight),
             text: 'Text', style: { color, fontSize: 32, fontFamily: 'Arial', fontWeight: 'normal' },
           }
           pendingTextEditId.current = annotation.id
@@ -235,8 +243,8 @@ export function FabricScreenshotCanvas({ sourceUrl, state, tool, color, strokeWi
         canvas.remove(drag.object)
         const start = drag.start
         const end = displayToOriginal(scenePoint, scale, viewport)
-        const geometry = normalizeGeometry(start, end)
-        if (geometry.width < 4 || geometry.height < 4) { drag = null; return }
+        const geometry = fitCrop(normalizeGeometry(start, end), state.originalWidth, state.originalHeight)
+        if (drag.tool === 'arrow' ? Math.max(geometry.width, geometry.height) < 4 : Math.min(geometry.width, geometry.height) < 4) { drag = null; return }
         const annotation = makeAnnotation(drag.tool, geometry, start, end, color, strokeWidth)
         if (annotation) onCommit({ ...state, annotations: [...state.annotations, annotation] })
         drag = null
@@ -263,7 +271,7 @@ export function FabricScreenshotCanvas({ sourceUrl, state, tool, color, strokeWi
                 flipX: Boolean(markedTarget.markframeBaseFlipX) !== target.flipX,
                 flipY: Boolean(markedTarget.markframeBaseFlipY) !== target.flipY,
               } : {}),
-              ...(annotation.type === 'text' && target instanceof fabric.Textbox ? { text: target.text, geometry: { ...bounds, height: target.height * target.scaleY / scale } } : {}),
+              ...(annotation.type === 'text' && target instanceof fabric.Textbox ? { text: target.text } : {}),
             } as ImageAnnotation
           : annotation)
         onCommit({ ...state, annotations: next })
@@ -308,7 +316,7 @@ function createDraftObject(tool: ImageEditingTool, point: { x: number; y: number
 function createFabricObject(annotation: ImageAnnotation, scale: number, viewport: CropRegion, fabric: FabricModule): FabricObject | null {
   const geometry = originalGeometryToDisplay(annotation.geometry, scale, viewport)
   const selectable = true
-  const origin = { left: geometry.x, top: geometry.y, originX: 'left' as const, originY: 'top' as const, selectable, evented: true, objectCaching: false }
+  const origin = { left: geometry.x, top: geometry.y, originX: 'left' as const, originY: 'top' as const, selectable, evented: true, lockRotation: true, objectCaching: false }
   switch (annotation.type) {
     case 'rectangle':
       return new fabric.Rect({ ...origin, width: geometry.width, height: geometry.height, fill: annotation.style.fillColor ?? 'transparent', stroke: annotation.style.strokeColor, strokeWidth: annotation.style.strokeWidth * scale, transparentCorners: false })

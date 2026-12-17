@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Canvas, FabricObject } from 'fabric'
 import type { DocumentImage } from '../fixtures/fixtureTypes'
 import type { ImageAnnotation, ImageEditState, ImageEditingTool, PersistedImageEdit } from '../../shared/imageEdits'
@@ -45,6 +45,12 @@ export function ScreenshotEditorModal({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [canvasError, setCanvasError] = useState<string | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
   const canvasRef = useRef<Canvas | null>(null)
   const present = history.present
   const selectedAnnotation = present.annotations.find((annotation) => annotation.id === selectedId)
@@ -93,6 +99,8 @@ export function ScreenshotEditorModal({
       annotation.id === selectedId && annotation.type === 'blur' ? { ...annotation, intensity } : annotation) })
   }, [commit, selectedId])
   const save = useCallback(async () => {
+    if (saving || canvasError) return
+    canvasRef.current?.discardActiveObject()
     setSaving(true)
     setSaveError(null)
     try {
@@ -102,10 +110,11 @@ export function ScreenshotEditorModal({
     } finally {
       setSaving(false)
     }
-  }, [onSave])
+  }, [onSave, saving, canvasError])
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
+      if (saving) return
       const target = event.target
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return
       const active = canvasRef.current?.getActiveObject() as (FabricObject & { isEditing?: boolean }) | undefined
@@ -130,21 +139,21 @@ export function ScreenshotEditorModal({
     }
     window.addEventListener('keydown', onShortcut, true)
     return () => window.removeEventListener('keydown', onShortcut, true)
-  }, [commit, onClose, redo, undo])
+  }, [commit, onClose, redo, undo, saving])
 
   const selectedCanStyle = selectedAnnotation && selectedAnnotation.type !== 'blur'
   return (
-    <div className="screenshot-modal-backdrop" role="presentation">
-      <section className="screenshot-modal" aria-label="Screenshot editor" aria-modal="true" role="dialog">
+    <dialog ref={dialog} className="screenshot-modal" aria-label="Screenshot editor"
+      onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
         <header className="screenshot-modal-header">
           <div>
-            <p className="eyebrow">NON-DESTRUCTIVE SCREENSHOT EDITING</p>
+            <p className="eyebrow">SCREENSHOT EDITOR</p>
             <h2>{image.altText || 'Screenshot'}</h2>
             <span>{initial.originalWidth} × {initial.originalHeight} px · source remains unchanged</span>
           </div>
-          <button className="screenshot-close" onClick={onClose} type="button" aria-label="Close editor">×</button>
+          <button className="screenshot-close" disabled={saving} onClick={onClose} type="button" aria-label="Close editor">×</button>
         </header>
-        <div className="screenshot-toolbar" role="toolbar" aria-label="Screenshot editing tools">
+        <div className="screenshot-toolbar" inert={saving} role="toolbar" aria-label="Screenshot editing tools">
           <div className="screenshot-tool-group">
             {tools.map(({ id, label }) => (
               <button key={id} aria-pressed={tool === id} className={tool === id ? 'is-active' : ''} onClick={() => setTool(id)} type="button">{label}</button>
@@ -154,8 +163,8 @@ export function ScreenshotEditorModal({
             <button disabled={history.past.length === 0} onClick={undo} type="button" title="Undo (Ctrl/Cmd+Z)">Undo</button>
             <button disabled={history.future.length === 0} onClick={redo} type="button" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
             {selectedCanStyle ? <>
-              <label className="screenshot-color-label">Color <input aria-label="Annotation color" onChange={(event) => { setColor(event.target.value); updateSelectedStyle(event.target.value, strokeWidth) }} type="color" value={selectedAnnotation.type === 'text' ? selectedAnnotation.style.color : selectedAnnotation.style.strokeColor} /></label>
-              {selectedAnnotation.type !== 'text' ? <label className="screenshot-width-label">Width <input aria-label="Stroke width" max={20} min={1} onChange={(event) => { const value = Number(event.target.value); setStrokeWidth(value); updateSelectedStyle(color, value) }} type="number" value={selectedAnnotation.style.strokeWidth} /></label> : null}
+              <label className="screenshot-color-label">Color <input aria-label="Annotation color" onChange={(event) => { setColor(event.target.value); updateSelectedStyle(event.target.value, selectedAnnotation.type === 'text' ? strokeWidth : selectedAnnotation.style.strokeWidth) }} type="color" value={selectedAnnotation.type === 'text' ? selectedAnnotation.style.color : selectedAnnotation.style.strokeColor} /></label>
+              {selectedAnnotation.type !== 'text' ? <label className="screenshot-width-label">Width <input aria-label="Stroke width" max={20} min={1} onChange={(event) => { const value = Number(event.target.value); setStrokeWidth(value); updateSelectedStyle(selectedAnnotation.style.strokeColor, value) }} type="number" value={selectedAnnotation.style.strokeWidth} /></label> : null}
               {selectedAnnotation.type === 'text' ? <>
                 <label className="screenshot-width-label">Font <input aria-label="Text font size" max={144} min={8} onChange={(event) => updateSelectedTextStyle({ fontSize: Number(event.target.value) })} type="number" value={selectedAnnotation.style.fontSize} /></label>
                 <button aria-pressed={selectedAnnotation.style.fontWeight === 'bold'} className={selectedAnnotation.style.fontWeight === 'bold' ? 'is-active' : ''} onClick={() => updateSelectedTextStyle({ fontWeight: selectedAnnotation.style.fontWeight === 'bold' ? 'normal' : 'bold' })} type="button">Bold</button>
@@ -168,7 +177,7 @@ export function ScreenshotEditorModal({
           </div>
         </div>
         {selectedAnnotation?.type === 'text' ? <TextAnnotationEditor annotation={selectedAnnotation} onChange={(text) => onTextCommit(selectedAnnotation.id, text)} /> : null}
-        <div className={`screenshot-stage-scroll${tool === 'crop' ? ' is-cropping' : ''}`}>
+        <div inert={saving} className={`screenshot-stage-scroll${tool === 'crop' ? ' is-cropping' : ''}`}>
           {canvasError ? <p className="screenshot-save-error" role="alert">{canvasError}</p> : null}
           <FabricScreenshotCanvas
             sourceUrl={image.displayUrl}
@@ -190,11 +199,10 @@ export function ScreenshotEditorModal({
           {saveError ? <span className="screenshot-save-error" role="alert">{saveError}</span> : null}
           <div>
             <button className="screenshot-cancel" disabled={saving} onClick={onClose} type="button">Cancel</button>
-            <button className="screenshot-save" disabled={saving} onClick={() => void save()} type="button">{saving ? 'Saving…' : 'Save edits'}</button>
+            <button className="screenshot-save" disabled={saving || Boolean(canvasError)} onClick={() => void save()} type="button">{saving ? 'Saving…' : 'Save edits'}</button>
           </div>
         </div>
-      </section>
-    </div>
+    </dialog>
   )
 }
 

@@ -113,43 +113,34 @@ export default function App() {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand-mark" aria-hidden="true">M</div>
-        <div>
-          <p className="eyebrow">MARKFRAME · MARKDOWN EDITOR</p>
-          <h1>Document workspace</h1>
-        </div>
-        <span className="stage-badge">MVP · Milestone 5.5</span>
+        <h1>Markframe</h1>
+        <span className="workspace-name">Local workspace</span>
       </header>
 
-      <section className="workspace-card" aria-labelledby="fixture-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">YOUR DOCUMENTS</p>
-            <h2 id="fixture-heading">Choose a document</h2>
-          </div>
-          <span className="count-pill">{documents.length} available</span>
-        </div>
-
-        {loading ? <p className="empty-state">Loading documents…</p> : null}
-        {loadError ? <p className="empty-state editor-error" role="alert">{loadError}</p> : null}
-        {!loading && !loadError && documents.length === 0 ? <p className="empty-state">No documents are available.</p> : null}
+      <section className="workspace-card" aria-label="Document workspace">
+        {loading ? <p className="empty-state" role="status">Loading documents…</p> : null}
+        {loadError ? <p className="empty-state editor-error" role="alert">Could not load documents. Check that the local server is running. <button type="button" className="insert-image-button" onClick={() => window.location.reload()}>Retry</button></p> : null}
+        {!loading && !loadError && documents.length === 0 ? <p className="empty-state">No documents found. Check the sample folder and restart the local server.</p> : null}
         {!loading && !loadError && documents.length > 0 ? (
           <div className="document-layout">
             <nav className="document-list" aria-label="Documents">
+              <div className="library-heading"><h2>Documents</h2><span>{documents.length}</span></div>
               {documents.map((document) => {
                 const dirty = drafts[document.id] !== undefined
                 const status = saveStatuses[document.id]
                 return (
                   <button
+                    title={document.title}
                     aria-current={document.id === selectedId ? 'page' : undefined}
                     className={`document-option${document.id === selectedId ? ' is-selected' : ''}`}
                     key={document.id}
                     onClick={() => setSelectedId(document.id)}
                     type="button"
                   >
-                    <span className="document-icon" aria-hidden="true">MD</span>
+                    <svg className="document-icon" width="18" height="20" viewBox="0 0 20 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M4 1h8l5 5v15H3V1zM12 1v6h5M6 11h8M6 15h6"/></svg>
                     <span className="document-option-copy">
                       <span className="document-title">{document.title}</span>
-                      <span className="document-meta">{dirty ? status === 'error' ? 'Save failed · local draft' : 'Saving…' : `${document.images.length} images`}</span>
+                      <span className="document-meta">{dirty ? status === 'error' ? 'Save failed · local draft' : 'Saving…' : `Revision ${document.revision}`}</span>
                     </span>
                     <span className="chevron" aria-hidden="true">›</span>
                   </button>
@@ -161,12 +152,13 @@ export default function App() {
               <section className="detail-panel" aria-label="Selected Markdown document">
                 <div className="detail-heading">
                   <div>
-                    <p className="eyebrow">PERSISTED DOCUMENT</p>
+                    <p className="eyebrow">REVISION {selectedDocument.revision}</p>
                     <h3>{selectedDocument.title}</h3>
                   </div>
                   <span className={`resolved-badge${saveStatuses[selectedId] === 'error' ? ' save-error' : ''}`} role="status">{statusLabel}</span>
                 </div>
-                <p className="file-key">{selectedDocument.key} · revision {selectedDocument.revision}</p>
+                {selectedIsDirty && saveStatuses[selectedId] === 'error' &&
+                  <p className="editor-error" role="alert">This draft is only in this tab. Check the server and edit to retry, or download Markdown before reloading.</p>}
                 {restored?.id===selectedId && restored.revision===selectedDocument.revision && !selectedIsDirty &&
                   <span className="restore-notice" role="status">{restored.notice}</span>}
                 <MarkdownEditor
@@ -191,7 +183,7 @@ export default function App() {
         ) : null}
       </section>
       <footer className="workspace-footer">
-        Changes autosave to the local document database. Original sample files are read-only; Markdown downloads are separate files.
+        Changes autosave locally. Use Save Version for checkpoints. Select any screenshot to edit it.
       </footer>
     </main>
   )

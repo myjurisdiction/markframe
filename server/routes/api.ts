@@ -118,6 +118,7 @@ export async function registerApiRoutes(
   }>(
     "/api/documents/:id",
     {
+      bodyLimit: 5 * 1024 * 1024,
       schema: {
         params: {
           type: "object",
@@ -171,6 +172,12 @@ export async function registerApiRoutes(
         if (file.fieldname !== "image") {
           throw new ApiError(400, "invalid_upload_field", 'The multipart file field must be named "image".')
         }
+        // Reject incomplete transfers before registering an occurrence. Content,
+        // not the user-supplied filename or MIME header, determines the format.
+        const incompletePng = content.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
+          !content.includes(Buffer.from('0000000049454e44ae426082', 'hex'));
+        const incompleteJpeg = content[0] === 0xff && content[1] === 0xd8 && !content.includes(Buffer.from([0xff, 0xd9]));
+        if (incompletePng || incompleteJpeg) throw new ApiError(415, 'invalid_image_content', 'The image file is incomplete.');
         const uploaded = await assets.createUploadedImage(request.params.id, file.filename, content)
         return reply.code(201).send(uploaded)
       } catch (error) {
@@ -225,7 +232,8 @@ export async function registerApiRoutes(
       const { path, mimeType } = await assets.getAssetPath(request.params.id);
       return reply
         .type(mimeType)
-        .header("cache-control", "public, max-age=31536000, immutable")
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "private, max-age=31536000, immutable")
         .send(createReadStream(path));
     },
   );

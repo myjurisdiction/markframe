@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ExportJob } from '../../shared/exportJobs'
 import { captureSnapshot } from '../pdf/snapshot'
@@ -89,8 +89,13 @@ export class ExportJobService {
       .run(code, message, now, now, job.id)
   }
 
+  private published(id: string) {
+    const file = lstatSync(this.path(id), { throwIfNoEntry: false })
+    return Boolean(file?.isFile() && file.size > 0)
+  }
+
   private describe(row: Omit<ExportJob, 'downloadAvailable'>): ExportJob {
-    return { ...row, downloadAvailable: row.status === 'completed' && existsSync(this.path(row.id)) }
+    return { ...row, downloadAvailable: row.status === 'completed' && this.published(row.id) }
   }
 
   get(id: string) {
@@ -123,7 +128,7 @@ export class ExportJobService {
     for (const job of rows) {
       const file = this.path(job.id)
       if (existsSync(file + '.part')) unlinkSync(file + '.part')
-      if (existsSync(file)) this.complete(job.id)
+      if (this.published(job.id)) this.complete(job.id)
       else this.fail(job, 'interrupted', 'The server stopped during export. Please try again.', true)
     }
   }

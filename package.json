@@ -1,5 +1,5 @@
 {
-  "name": "markframe-lexical-poc",
+  "name": "markframe",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,7 +13,8 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "test:pdf-browser": "tsx tests/browser/pdf.ts",
-    "test:versions-browser": "tsx tests/browser/versions.ts"
+    "test:versions-browser": "tsx tests/browser/versions.ts",
+    "test:acceptance": "tsx tests/browser/acceptance.ts"
   },
   "dependencies": {
     "@fastify/multipart": "10.1.10",

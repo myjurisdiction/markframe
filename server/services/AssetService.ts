@@ -42,6 +42,10 @@ export class AssetService {
       throw new ApiError(415, 'invalid_image_dimensions', 'The uploaded image has invalid dimensions.')
     }
 
+    if (info.width > 16384 || info.height > 16384 || info.width * info.height > 32000000) {
+      throw new ApiError(413, 'image_dimensions_exceeded', 'Use an image up to 32 megapixels and 16,384 pixels per side.')
+    }
+
     const mimeType = info.type === 'png' ? 'image/png' : 'image/jpeg'
     const extension = info.type === 'png' ? '.png' : '.jpg'
     const safeOriginalName = sanitizeOriginalName(filename, extension)

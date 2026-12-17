@@ -331,3 +331,34 @@ async function upload(documentId: string, filename: string, content: Buffer, mim
     payload: body,
   })
 }
+
+it('accepts image examples in code but checks live Markdown references', async () => {
+  const { id } = (await app.inject({ url: '/api/documents' })).json().documents[0]
+  const example = '![example](./images/missing.png)'
+  const markdown = ['`' + example + '`', '', '~~~md', example, '~~~'].join('\n')
+  const url = '/api/documents/' + id
+  const save = await app.inject({ method: 'PUT', url, payload: { expectedRevision: 1, markdown } })
+  expect(save.statusCode).toBe(200)
+  const invalid = await app.inject({ method: 'PUT', url, payload: { expectedRevision: 2, markdown: example } })
+  expect(invalid.statusCode).toBe(400)
+  expect((await app.inject({ url })).json().markdown).toBe(markdown)
+  expect(database.pragma('integrity_check', { simple: true })).toBe('ok')
+  expect(database.pragma('foreign_key_check')).toEqual([])
+})
+
+it('rejects incomplete and excessively large pixel dimensions before storing uploads', async () => {
+  const { id } = (await app.inject({ url: '/api/documents' })).json().documents[0]
+  const png = readFileSync(join(fixtureDirectory, '01-sso-onboarding-guide/images/workspace-security-settings.png'))
+  expect((await upload(id, 'partial.png', png.subarray(0, -24), 'image/png')).statusCode).toBe(415)
+  png.writeUInt32BE(30000, 16)
+  expect((await upload(id, 'wide.png', png, 'image/png')).statusCode).toBe(413)
+  expect(database.prepare('SELECT count(*) FROM image_assets').pluck().get()).toBe(10)
+})
+
+it('reports malformed JSON as a client error without changing the revision', async () => {
+  const { id } = (await app.inject({ url: '/api/documents' })).json().documents[0]
+  const url = '/api/documents/' + id
+  const response = await app.inject({ url, method: 'PUT', headers: { 'content-type': 'application/json' }, payload: '{' })
+  expect(response.statusCode).toBe(400)
+  expect((await app.inject({ url })).json().revision).toBe(1)
+})

@@ -11,6 +11,7 @@ import { DRAG_DROP_PASTE } from '@lexical/rich-text'
 import type { MarkdownDocument } from '../fixtures/fixtureTypes'
 import { insertImageFiles } from '../services/ImageIngestionService'
 import { ExportHistory, usePdfExports } from './PdfExports'
+import { SCREENSHOT_EDITS_SAVED_EVENT } from '../screenshot/screenshotEvents'
 import { MarkdownService } from '../services/MarkdownService'
 
 type Props = {
@@ -27,6 +28,20 @@ type Props = {
 export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErrors, onUploadError, onUploadStart, onRestored, children }: Props) {
   const [editor] = useLexicalComposerContext()
   const [uploadCount, setUploadCount] = useState(0)
+  const [imageNotice, setImageNotice] = useState('')
+  useEffect(() => {
+    let timer: number
+    const saved = () => {
+      setImageNotice('Screenshot saved')
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setImageNotice(''), 3500)
+    }
+    window.addEventListener(SCREENSHOT_EDITS_SAVED_EVENT, saved)
+    return () => {
+      window.removeEventListener(SCREENSHOT_EDITS_SAVED_EVENT, saved)
+      window.clearTimeout(timer)
+    }
+  }, [])
   const fileInput = useRef<HTMLInputElement>(null)
   const pendingSelection = useRef<BaseSelection | null>(null)
   const active = useRef(true)
@@ -129,17 +144,13 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
     <>
       <div className="editor-frame">
         <div className="editor-toolbar" aria-label="Markdown editor actions">
-          <div className="editor-status" role="status">
-            <span>{saveStatus === 'error' ? 'Save failed · draft retained' : isDirty || saveStatus === 'saving' ? 'Saving changes…' : 'All changes saved'}</span>
-            <span>{uploadCount > 0 ? `Uploading ${uploadCount} image${uploadCount === 1 ? '' : 's'}…` : `${document.images.length} inline images`}</span>
-          </div>
           <div className="editor-actions">
             <button className="insert-image-button" onMouseDown={(event) => event.preventDefault()} onClick={openFilePicker} type="button">
               Insert image
             </button>
             {documentId && document.revision && <VersionHistory id={documentId} revision={document.revision} dirty={isDirty}
               failed={saveStatus==='error'} uploading={uploadCount>0} onRestored={onRestored} />}
-            <button className="download-button" onClick={() => MarkdownService.downloadDocument(editor, document)} type="button">
+            <button className="insert-image-button markdown-download" onClick={() => MarkdownService.downloadDocument(editor, document)} type="button">
               Download Markdown
             </button>
             <button className="download-button" disabled={pdf.disabled}
@@ -159,8 +170,11 @@ export function ImageInsertionPlugin({ document, isDirty, saveStatus, uploadErro
             type="file"
           />
         </div>
+        {(uploadCount > 0 || imageNotice) && <div className="image-notice" role="status">
+          {uploadCount > 0 ? `Uploading ${uploadCount} image${uploadCount === 1 ? '' : 's'}…` : imageNotice}
+        </div>}
         <ExportHistory {...pdf} />
-        {children}
+        <div className="editor-surface">{children}</div>
       </div>
       {uploadErrors.length > 0 ? (
         <div className="upload-errors" aria-label="Image upload errors">

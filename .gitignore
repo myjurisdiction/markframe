@@ -3,3 +3,13 @@ dist/
 storage/
 *.tsbuildinfo
 .DS_Store
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.part
+*.pem
+*.key
+playwright-report/
+test-results/
